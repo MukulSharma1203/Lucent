@@ -27,13 +27,11 @@ pub fn current_session() -> Session {
     match current_platform() {
         Platform::Windows => Session::Windows,
 
-        Platform::Linux => {
-            match std::env::var("XDG_SESSION_TYPE").as_deref() {
-                Ok("wayland") => Session::Wayland,
-                Ok("x11") => Session::X11,
-                _ => Session::Unknown,
-            }
-        }
+        Platform::Linux => match std::env::var("XDG_SESSION_TYPE").as_deref() {
+            Ok("wayland") => Session::Wayland,
+            Ok("x11") => Session::X11,
+            _ => Session::Unknown,
+        },
 
         Platform::Unsupported => Session::Unknown,
     }
@@ -42,8 +40,7 @@ pub fn current_session() -> Session {
 pub fn desktop_environment() -> String {
     match current_platform() {
         Platform::Linux => {
-            std::env::var("XDG_CURRENT_DESKTOP")
-                .unwrap_or_else(|_| "Unknown".into())
+            std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_else(|_| "Unknown".into())
         }
 
         Platform::Windows => "Windows".into(),

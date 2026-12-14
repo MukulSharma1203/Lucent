@@ -1,21 +1,29 @@
-use lucent_core::{APP_NAME, APP_VERSION};
-use lucent_platform::{
-    current_platform,
-    current_session,
-    desktop_environment,
-};
-use lucent_ui::LucentUI;
+#![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
+
+mod daemon;
+mod window;
 
 fn main() {
-    let ui = LucentUI::new();
+    let command = std::env::args().nth(1).unwrap_or_else(|| "toggle".into());
 
-    println!("{} v{}", APP_NAME, APP_VERSION);
-    println!("------------------------------");
-    println!("Platform: {:?}", current_platform());
-    println!("Session: {:?}", current_session());
-    println!("Desktop: {}", desktop_environment());
-    println!("Window width: {}", ui.config.width);
-    println!("Window visible: {}", ui.state.visible);
-    println!("------------------------------");
-    println!("Lucent initialized successfully.");
+    let result = match command.as_str() {
+        "daemon" => daemon::run(),
+
+        "toggle" => daemon::send_command(b'T'),
+
+        "stop" => daemon::send_command(b'S'),
+
+        "status" => daemon::send_command(b'P'),
+
+        "--window" => window::run(),
+
+        "preview" => lucent_ui::run(),
+
+        _ => Err(format!("Unknown command: {command}")),
+    };
+
+    if let Err(error) = result {
+        eprintln!("Lucent: {error}");
+        std::process::exit(1);
+    }
 }

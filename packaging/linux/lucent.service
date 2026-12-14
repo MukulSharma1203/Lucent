@@ -1,0 +1,19 @@
+[Unit]
+Description=Lucent Spotlight Background Service
+After=graphical-session.target
+PartOf=graphical-session.target
+
+[Service]
+Type=exec
+ExecStart=%h/.local/bin/lucent daemon
+
+Restart=on-failure
+RestartSec=2
+
+RuntimeDirectory=lucent
+RuntimeDirectoryMode=0700
+
+Nice=5
+
+[Install]
+WantedBy=graphical-session.target
