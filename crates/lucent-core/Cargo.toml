@@ -1,0 +1,6 @@
+[package]
+name = "lucent-core"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]

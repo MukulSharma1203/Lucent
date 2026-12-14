@@ -1,0 +1,7 @@
+[package]
+name = "lucent-ui"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+lucent-core = { path = "../lucent-core" }
