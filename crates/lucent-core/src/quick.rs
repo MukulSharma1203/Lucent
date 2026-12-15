@@ -29,6 +29,7 @@ pub enum QuickKind {
     System(SystemAction),
     Website(String),
     Command(String),
+    Control(crate::controls::ControlAction),
 }
 
 #[derive(Debug, Clone)]
@@ -273,6 +274,13 @@ fn parse_website(query: &str) -> Option<String> {
 
 fn dynamic_result(query: &str) -> Option<QuickResult> {
     let query = query.trim();
+    if let Some(result) = crate::controls::result(query) {
+        return Some(result);
+    }
+
+    if let Some(result) = crate::web::search(query) {
+        return Some(result);
+    }
 
     if let Some(command) = query.strip_prefix('>') {
         let command = command.trim();

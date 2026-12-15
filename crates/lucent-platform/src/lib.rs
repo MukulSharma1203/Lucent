@@ -1,6 +1,9 @@
 pub mod actions;
 pub mod apps;
+pub mod browser;
 pub mod clipboard;
+pub mod controls;
+pub mod detached;
 pub mod files;
 pub mod preview;
 

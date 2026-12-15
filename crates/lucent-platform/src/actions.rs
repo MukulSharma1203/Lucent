@@ -1,20 +1,9 @@
 use lucent_core::quick::{QuickKind, SystemAction};
 
-use std::process::{Command, Stdio};
+use std::process::Command;
 
-fn spawn(mut command: Command) -> Result<(), String> {
-    let mut child = command
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()
-        .map_err(|error| error.to_string())?;
-
-    std::thread::spawn(move || {
-        let _ = child.wait();
-    });
-
-    Ok(())
+fn spawn(command: Command) -> Result<(), String> {
+    crate::detached::spawn(command)
 }
 
 fn run(program: &str, arguments: &[&str]) -> Result<(), String> {
@@ -136,8 +125,7 @@ fn open_terminal(input: Option<&str>) -> Result<(), String> {
 
 #[cfg(target_os = "linux")]
 fn open_website(address: &str) -> Result<(), String> {
-    gio::AppInfo::launch_default_for_uri(address, None::<&gio::AppLaunchContext>)
-        .map_err(|error| error.to_string())
+    crate::detached::run("gio", &["open", address])
 }
 
 #[cfg(target_os = "linux")]
@@ -306,6 +294,18 @@ pub fn execute(kind: &QuickKind, confirmed: bool) -> Result<(), String> {
     #[cfg(any(target_os = "linux", target_os = "windows"))]
     {
         match kind {
+            QuickKind::Control(action) => {
+                if matches!(
+                    action,
+                    lucent_core::controls::ControlAction::Wifi(false)
+                        | lucent_core::controls::ControlAction::Bluetooth(false)
+                ) && !confirmed
+                {
+                    return Err("Explicit confirmation required".into());
+                }
+
+                crate::controls::execute(action)
+            }
             QuickKind::Copy(_) => Err("Clipboard action must be handled by the UI".into()),
 
             QuickKind::System(action) => system_action(*action),

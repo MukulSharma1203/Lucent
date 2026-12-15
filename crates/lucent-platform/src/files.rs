@@ -335,15 +335,7 @@ pub fn open(path: &Path) -> Result<(), String> {
 
     #[cfg(target_os = "linux")]
     {
-        use gio::prelude::*;
-
-        let file = gio::File::for_path(path);
-
-        return gio::AppInfo::launch_default_for_uri(
-            file.uri().as_str(),
-            None::<&gio::AppLaunchContext>,
-        )
-        .map_err(|error| error.to_string());
+        return crate::detached::run("gio", [std::ffi::OsStr::new("open"), path.as_os_str()]);
     }
 
     #[cfg(target_os = "windows")]

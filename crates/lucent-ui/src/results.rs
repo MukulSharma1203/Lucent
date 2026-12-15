@@ -496,14 +496,31 @@ impl Results {
                 });
             }
 
-            for (result, score) in quick::search(&query, category, &history) {
-                rows.push(Row {
-                    item: result.item.clone(),
+            let browser_query = if matches!(category, SearchCategory::All | SearchCategory::Actions)
+            {
+                lucent_platform::browser::parse_query(&query)
+            } else {
+                None
+            };
 
-                    target: Target::Quick(result),
+            if let Some((mode, text)) = browser_query {
+                rows.clear();
 
-                    score,
-                });
+                for (result, score) in lucent_platform::browser::search(mode, text) {
+                    rows.push(Row {
+                        item: result.item.clone(),
+                        target: Target::Quick(result),
+                        score,
+                    });
+                }
+            } else {
+                for (result, score) in quick::search(&query, category, &history) {
+                    rows.push(Row {
+                        item: result.item.clone(),
+                        target: Target::Quick(result),
+                        score,
+                    });
+                }
             }
 
             rows.sort_unstable_by(|a, b| {
@@ -632,6 +649,20 @@ impl Results {
             Ok(()) => {
                 if record_usage {
                     self.history.record(&row.item.id);
+                }
+
+                if matches!(
+                    &row.target,
+                    Target::Quick(QuickResult {
+                        kind: QuickKind::Control(_),
+                        ..
+                    })
+                ) {
+                    self.notice = Some("Setting applied".into());
+
+                    context.request_repaint();
+
+                    return false;
                 }
 
                 true
@@ -904,6 +935,148 @@ impl Results {
                         vec![p(8.0, -4.0), p(12.0, 0.0), p(8.0, 4.0)],
                         stroke,
                     ));
+
+                    return;
+                }
+                if let QuickKind::Control(action) = &quick.kind {
+                    use lucent_core::controls::ControlAction::*;
+
+                    let center = rect.center();
+                    let scale = rect.width() / 35.0;
+
+                    let color = accent.gamma_multiply(opacity);
+
+                    let stroke = egui::Stroke::new(1.7 * scale, color);
+
+                    let p = |x: f32, y: f32| center + vec2(x, y) * scale;
+
+                    match action {
+                        Volume(_) | VolumeIncrease(_) | VolumeDecrease(_) | Mute | Unmute
+                        | ToggleMute => {
+                            painter.add(egui::Shape::line(
+                                vec![
+                                    p(-12.0, -4.0),
+                                    p(-7.0, -4.0),
+                                    p(-1.0, -10.0),
+                                    p(-1.0, 10.0),
+                                    p(-7.0, 4.0),
+                                    p(-12.0, 4.0),
+                                    p(-12.0, -4.0),
+                                ],
+                                stroke,
+                            ));
+
+                            if matches!(action, Mute) {
+                                painter.line_segment([p(4.0, -5.0), p(12.0, 5.0)], stroke);
+
+                                painter.line_segment([p(12.0, -5.0), p(4.0, 5.0)], stroke);
+                            } else {
+                                for radius in [7.0_f32, 12.0] {
+                                    let points = (0..=20)
+                                        .map(|i| {
+                                            let angle = -0.8 + 1.6 * i as f32 / 20.0;
+
+                                            p(radius * angle.cos(), radius * angle.sin())
+                                        })
+                                        .collect::<Vec<_>>();
+
+                                    painter.add(egui::Shape::line(points, stroke));
+                                }
+                            }
+                        }
+
+                        Brightness(_) | BrightnessIncrease(_) | BrightnessDecrease(_) => {
+                            painter.circle_stroke(center, 5.2 * scale, stroke);
+
+                            for i in 0..8 {
+                                let angle = std::f32::consts::TAU * i as f32 / 8.0;
+
+                                painter.line_segment(
+                                    [
+                                        p(angle.cos() * 8.0, angle.sin() * 8.0),
+                                        p(angle.cos() * 12.0, angle.sin() * 12.0),
+                                    ],
+                                    stroke,
+                                );
+                            }
+                        }
+
+                        Wifi(enabled) => {
+                            for radius in [6.0_f32, 11.0, 16.0] {
+                                let points = (0..=24)
+                                    .map(|i| {
+                                        let angle = -2.3 + 1.46 * i as f32 / 24.0;
+
+                                        p(radius * angle.cos(), 8.0 + radius * angle.sin())
+                                    })
+                                    .collect::<Vec<_>>();
+
+                                painter.add(egui::Shape::line(points, stroke));
+                            }
+
+                            painter.circle_filled(p(0.0, 8.0), 1.8 * scale, color);
+
+                            if !enabled {
+                                painter.line_segment([p(-12.0, -12.0), p(12.0, 12.0)], stroke);
+                            }
+                        }
+
+                        Bluetooth(enabled) => {
+                            painter.add(egui::Shape::line(
+                                vec![
+                                    p(-8.0, -7.0),
+                                    p(7.0, 7.0),
+                                    p(0.0, 13.0),
+                                    p(0.0, -13.0),
+                                    p(7.0, -7.0),
+                                    p(-8.0, 7.0),
+                                ],
+                                stroke,
+                            ));
+
+                            if !enabled {
+                                painter.line_segment([p(-12.0, -12.0), p(12.0, 12.0)], stroke);
+                            }
+                        }
+
+                        Performance => {
+                            painter.add(egui::Shape::line(
+                                vec![
+                                    p(2.0, -13.0),
+                                    p(-9.0, 2.0),
+                                    p(-1.0, 2.0),
+                                    p(-3.0, 13.0),
+                                    p(9.0, -3.0),
+                                    p(1.0, -3.0),
+                                    p(2.0, -13.0),
+                                ],
+                                stroke,
+                            ));
+                        }
+
+                        Balanced | PowerSaver => {
+                            painter.rect_stroke(
+                                Rect::from_center_size(p(-1.5, 0.0), vec2(21.0, 14.0) * scale),
+                                CornerRadius::same(3),
+                                stroke,
+                                egui::StrokeKind::Inside,
+                            );
+
+                            painter.line_segment([p(11.0, -3.0), p(11.0, 3.0)], stroke);
+
+                            let width = if matches!(action, PowerSaver) {
+                                7.0
+                            } else {
+                                12.0
+                            };
+
+                            painter.rect_filled(
+                                Rect::from_min_size(p(-8.0, -4.0), vec2(width, 8.0) * scale),
+                                CornerRadius::same(2),
+                                color,
+                            );
+                        }
+                    }
 
                     return;
                 }
