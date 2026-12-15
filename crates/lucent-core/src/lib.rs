@@ -1,3 +1,6 @@
+pub mod history;
+pub mod search;
+
 pub const APP_NAME: &str = "Lucent";
 pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 
@@ -52,6 +55,18 @@ impl AppState {
         self.category = category;
         self.selected_index = 0;
     }
+
+    pub fn select_next(&mut self, count: usize) {
+        if count > 0 {
+            self.selected_index = (self.selected_index + 1) % count;
+        }
+    }
+
+    pub fn select_previous(&mut self, count: usize) {
+        if count > 0 {
+            self.selected_index = (self.selected_index + count - 1) % count;
+        }
+    }
 }
 
 #[cfg(test)]
@@ -84,5 +99,16 @@ mod tests {
         assert!(state.query.is_empty());
         assert_eq!(state.selected_index, 0);
         assert_eq!(state.category, SearchCategory::All);
+    }
+
+    #[test]
+    fn selection_wraps() {
+        let mut state = AppState::new();
+
+        state.select_previous(5);
+        assert_eq!(state.selected_index, 4);
+
+        state.select_next(5);
+        assert_eq!(state.selected_index, 0);
     }
 }

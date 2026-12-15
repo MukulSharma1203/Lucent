@@ -4,3 +4,8 @@ version.workspace = true
 edition.workspace = true
 
 [dependencies]
+lucent-core = { path = "../lucent-core" }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+gio = "0.21"
+gdk-pixbuf = "0.21"

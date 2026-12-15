@@ -1,6 +1,7 @@
 mod blur;
 mod liquid;
 mod motion;
+mod results;
 mod theme;
 
 use eframe::egui::{
@@ -13,6 +14,7 @@ use lucent_core::{AppState, SearchCategory};
 use blur::NativeBlur;
 use liquid::{LiquidShape, LiquidSurface};
 use motion::{Spring, mix, segment};
+use results::Results;
 use theme::{Palette, load_palette};
 
 use std::time::Instant;
@@ -23,7 +25,6 @@ const EXPANDED_HEIGHT: f32 = 520.0;
 
 const MARGIN: f32 = 18.0;
 const FULL_WIDTH: f32 = 814.0;
-
 const SEARCH_HEIGHT: f32 = 64.0;
 const SEARCH_WIDTH: f32 = 526.0;
 
@@ -68,7 +69,6 @@ pub struct LucentUI {
     visibility: Spring,
     morph: Spring,
     expansion: Spring,
-
     hover: [Spring; 4],
 
     preview_category: Option<SearchCategory>,
@@ -86,6 +86,8 @@ pub struct LucentUI {
 
     previous_surface: Option<LiquidSurface>,
     previous_bounds: Option<Rect>,
+
+    results: Results,
 
     last_frame: Instant,
     dt: f32,
@@ -121,6 +123,8 @@ impl Default for LucentUI {
 
             previous_surface: None,
             previous_bounds: None,
+
+            results: Results::new(),
 
             last_frame: Instant::now(),
             dt: 0.0,
@@ -206,9 +210,7 @@ impl LucentUI {
     }
 
     fn placeholder(&self) -> &'static str {
-        let category = self.preview_category.unwrap_or(self.state.category);
-
-        match category {
+        match self.preview_category.unwrap_or(self.state.category) {
             SearchCategory::All => "Search",
             SearchCategory::Applications => "Applications",
             SearchCategory::Files => "Files",
@@ -219,6 +221,15 @@ impl LucentUI {
 
     fn wants_expanded(&self) -> bool {
         !self.state.query.trim().is_empty() || self.state.category != SearchCategory::All
+    }
+
+    fn start_closing(&mut self) {
+        if self.closing {
+            return;
+        }
+
+        self.closing = true;
+        self.visibility.set_target(0.0);
     }
 
     fn paint_icon(
@@ -502,6 +513,7 @@ impl LucentUI {
 
     fn draw_header(&mut self, ui: &mut egui::Ui) {
         let top = self.header_top();
+
         let reveal = self.morph.progress();
         let expand = self.expansion.progress();
 
@@ -520,13 +532,31 @@ impl LucentUI {
         let primary = self.primary();
         let secondary = self.secondary();
 
+        let icon_center = pos2(MARGIN + 32.0, center_y);
+
         Self::paint_icon(
             ui.painter(),
-            pos2(MARGIN + 32.0, center_y),
+            icon_center,
             self.state.category,
             secondary,
             1.0,
         );
+
+        let icon_response = ui.interact(
+            Rect::from_center_size(icon_center, vec2(44.0, 44.0)),
+            Id::new("search-category-reset"),
+            Sense::click(),
+        );
+
+        if icon_response.clicked() && !self.closing {
+            self.state.set_category(SearchCategory::All);
+
+            ui.ctx().memory_mut(|memory| {
+                memory.request_focus(Id::new("lucent-search"));
+            });
+
+            ui.ctx().request_repaint();
+        }
 
         let edit_rect = Rect::from_min_size(
             pos2(MARGIN + 60.0, top + 8.0),
@@ -576,7 +606,9 @@ impl LucentUI {
 
             if opacity < 0.01 {
                 self.hover[index].set_target(0.0);
+
                 self.hover[index].update(self.dt, 30.0);
+
                 continue;
             }
 
@@ -606,13 +638,15 @@ impl LucentUI {
 
             if button.clicked() && opacity > 0.5 && !self.closing {
                 self.state.set_category(*category);
+
                 response.request_focus();
+
                 ui.ctx().request_repaint();
             }
         }
     }
 
-    fn draw_results(&self, ui: &mut egui::Ui) {
+    fn draw_results(&mut self, ui: &mut egui::Ui) {
         let progress = self.expansion.progress();
 
         if progress < 0.22 {
@@ -623,79 +657,35 @@ impl LucentUI {
 
         let top = self.header_top() + SEARCH_HEIGHT;
 
-        let animated_bottom = mix(top, EXPANDED_HEIGHT - 12.0, segment(progress, 0.15, 1.0));
+        let bottom = self.header_top() + EXPANDED_HEIGHT - 24.0;
 
-        let clip = Rect::from_min_max(
+        let animated_bottom = mix(top, bottom, segment(progress, 0.15, 1.0));
+
+        let panel = Rect::from_min_max(
             pos2(MARGIN + 8.0, top),
-            pos2(MARGIN + FULL_WIDTH - 8.0, animated_bottom.max(top)),
+            pos2(MARGIN + FULL_WIDTH - 8.0, bottom),
         );
 
-        let painter = ui.painter().with_clip_rect(clip);
+        let clip = Rect::from_min_max(panel.min, pos2(panel.right(), animated_bottom.max(top)));
 
-        let primary = self.primary().gamma_multiply(alpha);
+        ui.scope(|ui| {
+            ui.set_clip_rect(clip.intersect(ui.clip_rect()));
 
-        let secondary = self.secondary().gamma_multiply(alpha);
+            ui.painter().line_segment(
+                [
+                    pos2(panel.left() + 12.0, top),
+                    pos2(panel.right() - 12.0, top),
+                ],
+                Stroke::new(1.0_f32, self.secondary().gamma_multiply(alpha * 0.23)),
+            );
 
-        let split = MARGIN + FULL_WIDTH * 0.52;
-
-        painter.line_segment(
-            [
-                pos2(MARGIN + 20.0, top),
-                pos2(MARGIN + FULL_WIDTH - 20.0, top),
-            ],
-            Stroke::new(1.0_f32, secondary.gamma_multiply(0.23)),
-        );
-
-        painter.line_segment(
-            [pos2(split, top + 18.0), pos2(split, EXPANDED_HEIGHT - 32.0)],
-            Stroke::new(1.0_f32, secondary.gamma_multiply(0.23)),
-        );
-
-        painter.text(
-            pos2(MARGIN + 24.0, top + 26.0),
-            Align2::LEFT_CENTER,
-            "Search Results",
-            FontId::proportional(14.0),
-            secondary,
-        );
-
-        let center_y = (top + EXPANDED_HEIGHT - 24.0) / 2.0 + 8.0 * (1.0 - alpha);
-
-        let left_center = pos2((MARGIN + split) / 2.0, center_y);
-
-        let right_center = pos2((split + MARGIN + FULL_WIDTH) / 2.0, center_y);
-
-        painter.text(
-            left_center,
-            Align2::CENTER_CENTER,
-            "Search engine coming soon",
-            FontId::proportional(16.0),
-            primary,
-        );
-
-        Self::paint_icon(
-            &painter,
-            right_center - vec2(0.0, 26.0),
-            SearchCategory::All,
-            secondary,
-            1.15,
-        );
-
-        painter.text(
-            right_center + vec2(0.0, 14.0),
-            Align2::CENTER_CENTER,
-            "No item selected",
-            FontId::proportional(16.0),
-            primary,
-        );
-
-        painter.text(
-            right_center + vec2(0.0, 39.0),
-            Align2::CENTER_CENTER,
-            "Preview will appear here",
-            FontId::proportional(12.0),
-            secondary,
-        );
+            if self
+                .results
+                .draw(ui, &mut self.state, &self.palette, panel, alpha)
+            {
+                self.start_closing();
+            }
+        });
     }
 
     fn update_morph(&mut self, ctx: &egui::Context) {
@@ -721,7 +711,7 @@ impl LucentUI {
 }
 
 impl eframe::App for LucentUI {
-    fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
+    fn clear_color(&self, _: &egui::Visuals) -> [f32; 4] {
         [0.0, 0.0, 0.0, 0.0]
     }
 
@@ -737,7 +727,10 @@ impl eframe::App for LucentUI {
                 egui::Visuals::light()
             });
 
+            self.results.initialize(ctx);
+
             self.last_frame = Instant::now();
+            self.visibility.set_target(1.0);
         }
 
         let now = Instant::now();
@@ -746,15 +739,16 @@ impl eframe::App for LucentUI {
 
         self.last_frame = now;
 
-        if self.first_frame {
-            self.visibility.set_target(1.0);
-        }
-
         self.update_position(ctx);
 
         if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
-            self.closing = true;
-            self.visibility.set_target(0.0);
+            self.start_closing();
+        }
+
+        self.results.refresh(&mut self.state);
+
+        if self.wants_expanded() && !self.closing && self.results.keyboard(ctx, &mut self.state) {
+            self.start_closing();
         }
 
         self.visibility
@@ -780,6 +774,9 @@ impl eframe::App for LucentUI {
 
                 self.draw_surface(ui);
                 self.draw_header(ui);
+
+                self.results.refresh(&mut self.state);
+
                 self.draw_results(ui);
             });
 
