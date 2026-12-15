@@ -9,6 +9,7 @@ use url::Url;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SystemAction {
+    LucentSettings,
     Lock,
     Sleep,
     Restart,
@@ -30,6 +31,7 @@ pub enum QuickKind {
     Website(String),
     Command(String),
     Control(crate::controls::ControlAction),
+    Workflow(crate::workflows::Workflow),
 }
 
 #[derive(Debug, Clone)]
@@ -61,6 +63,15 @@ const ACTIONS: &[ActionDefinition] = &[
         description: "Lock your current desktop session",
         symbol: "LOCK",
         action: SystemAction::Lock,
+        confirmation: false,
+    },
+    ActionDefinition {
+        id: "lucent-settings",
+        title: "Lucent Settings",
+        aliases: "lucent settings|lucent preferences|configure lucent",
+        description: "Customize Lucent, workflows and plugins",
+        symbol: "⚙",
+        action: SystemAction::LucentSettings,
         confirmation: false,
     },
     ActionDefinition {
@@ -376,9 +387,11 @@ pub fn search(
         return Vec::new();
     }
 
-    let normalized = query.trim().to_lowercase();
+    let smart_query = crate::smart::normalize_action(query);
 
-    if let Some(result) = dynamic_result(query) {
+    let normalized = smart_query.trim().to_lowercase();
+
+    if let Some(result) = dynamic_result(&smart_query) {
         return vec![(result, 10000)];
     }
 
@@ -407,7 +420,7 @@ pub fn search(
 
     let mut engine = SearchEngine::new();
 
-    let matches = engine.search(&items, query, SearchCategory::Actions, history, 30);
+    let matches = engine.search(&items, &smart_query, SearchCategory::Actions, history, 30);
 
     for result in matches {
         results.push((definitions[result.index].clone(), result.score));

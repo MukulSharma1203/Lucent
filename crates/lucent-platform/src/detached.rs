@@ -1,7 +1,7 @@
-use std::{
-    ffi::OsStr,
-    process::{Command, Stdio},
-};
+use std::{ffi::OsStr, process::Command};
+
+#[cfg(not(target_os = "linux"))]
+use std::process::Stdio;
 
 #[cfg(target_os = "linux")]
 pub fn spawn(command: Command) -> Result<(), String> {

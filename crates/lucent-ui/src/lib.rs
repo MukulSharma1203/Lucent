@@ -166,7 +166,7 @@ impl LucentUI {
 
         self.blur_initialized = true;
 
-        if std::env::var("LUCENT_BLUR").as_deref() == Ok("0") {
+        if lucent_core::preferences::appearance_value("LUCENT_BLUR").as_deref() == Ok("0") {
             return;
         }
 

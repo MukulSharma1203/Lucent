@@ -1,0 +1,41 @@
+{
+    "id": "linux-packages",
+    "name": "Linux Package Search",
+    "author": "Lucent Community",
+    "description": "Search Linux distribution package repositories",
+    "version": "1.0.0",
+    "enabled": false,
+    "providers": [
+        {
+            "name": "Fedora Packages",
+            "prefix": "fedora",
+            "endpoint": "https://packages.fedoraproject.org/search",
+            "parameter": "query"
+        },
+        {
+            "name": "Arch Packages",
+            "prefix": "arch",
+            "endpoint": "https://archlinux.org/packages/",
+            "parameter": "q"
+        },
+        {
+            "name": "AUR",
+            "prefix": "aur",
+            "endpoint": "https://aur.archlinux.org/packages",
+            "parameter": "K"
+        },
+        {
+            "name": "Ubuntu Packages",
+            "prefix": "ubuntu",
+            "endpoint": "https://packages.ubuntu.com/search",
+            "parameter": "keywords"
+        },
+        {
+            "name": "Flathub",
+            "prefix": "flathub",
+            "endpoint": "https://flathub.org/apps/search",
+            "parameter": "q"
+        }
+    ],
+    "workflows": []
+}

@@ -1,9 +1,13 @@
 pub mod calculator;
 pub mod controls;
 pub mod history;
+pub mod plugins;
+pub mod preferences;
 pub mod quick;
 pub mod search;
+pub mod smart;
 pub mod web;
+pub mod workflows;
 
 pub const APP_NAME: &str = "Lucent";
 pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");

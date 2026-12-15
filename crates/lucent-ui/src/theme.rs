@@ -66,7 +66,7 @@ impl Palette {
 }
 
 pub fn theme_mode() -> ThemeMode {
-    match std::env::var("LUCENT_THEME")
+    match lucent_core::preferences::appearance_value("LUCENT_THEME")
         .unwrap_or_default()
         .trim()
         .to_lowercase()
@@ -313,7 +313,9 @@ pub fn load_palette() -> Palette {
         ThemeMode::Dark => true,
     };
 
-    let accent = if std::env::var("LUCENT_WALLPAPER_TINT").as_deref() == Ok("0") {
+    let accent = if lucent_core::preferences::appearance_value("LUCENT_WALLPAPER_TINT").as_deref()
+        == Ok("0")
+    {
         None
     } else {
         wallpaper_color(dark)

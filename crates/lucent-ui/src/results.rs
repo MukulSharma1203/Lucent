@@ -41,8 +41,6 @@ const RESULT_LIMIT: usize = 100;
 const ROW_HEIGHT: f32 = 52.0;
 const VISIBLE_ROWS: usize = 7;
 
-const SEARCH_DEBOUNCE: Duration = Duration::from_millis(50);
-
 #[derive(Clone)]
 enum Target {
     Application(Arc<Application>),
@@ -103,6 +101,7 @@ struct SearchResponse {
 }
 
 pub struct Results {
+    preferences: lucent_core::preferences::Preferences,
     applications: Arc<Catalog>,
     files: Arc<Catalog>,
     clipboard_view: ClipboardView,
@@ -145,8 +144,13 @@ pub struct Results {
 }
 
 impl Results {
+    fn search_debounce(&self) -> Duration {
+        Duration::from_millis(self.preferences.search_delay)
+    }
+
     pub fn new() -> Self {
         Self {
+            preferences: lucent_core::preferences::Preferences::load(),
             applications: Arc::new(Catalog::default()),
             clipboard_view: ClipboardView::new(),
             files: Arc::new(Catalog::default()),
@@ -271,7 +275,7 @@ impl Results {
         self.notice = None;
 
         self.deadline = if debounce {
-            Instant::now() + SEARCH_DEBOUNCE
+            Instant::now() + self.search_debounce()
         } else {
             Instant::now()
         };
@@ -283,7 +287,7 @@ impl Results {
 
         if let Some(context) = &self.context {
             context.request_repaint_after(if debounce {
-                SEARCH_DEBOUNCE
+                self.search_debounce()
             } else {
                 Duration::ZERO
             });
@@ -476,25 +480,36 @@ impl Results {
 
         self.dirty = false;
         self.searching = true;
-
+        let preferences = self.preferences.clone();
         std::thread::spawn(move || {
             let history = UsageHistory::load();
 
             let mut engine = SearchEngine::new();
 
-            let matches = engine.search(&catalog.items, &query, category, &history, RESULT_LIMIT);
+            let matches = lucent_core::smart::search(
+                &mut engine,
+                &catalog.items,
+                &query,
+                category,
+                &history,
+                RESULT_LIMIT,
+            );
 
             let mut rows = Vec::with_capacity(RESULT_LIMIT + 16);
 
             for result in matches {
                 rows.push(Row {
                     item: catalog.items[result.index].clone(),
-
                     target: catalog.targets[result.index].clone(),
-
                     score: result.score,
                 });
             }
+
+            if category == SearchCategory::All && !preferences.search_applications {
+                rows.clear();
+            }
+
+            let default_search = category == SearchCategory::All;
 
             let browser_query = if matches!(category, SearchCategory::All | SearchCategory::Actions)
             {
@@ -515,14 +530,42 @@ impl Results {
                 }
             } else {
                 for (result, score) in quick::search(&query, category, &history) {
+                    let is_settings = matches!(
+                        &result.kind,
+                        QuickKind::System(SystemAction::LucentSettings)
+                    );
+
+                    if default_search && !preferences.search_actions && !is_settings {
+                        continue;
+                    }
+
                     rows.push(Row {
                         item: result.item.clone(),
                         target: Target::Quick(result),
                         score,
                     });
                 }
-            }
 
+                if !default_search || preferences.search_workflows {
+                    for (result, score) in lucent_core::workflows::search(&query, category) {
+                        rows.push(Row {
+                            item: result.item.clone(),
+                            target: Target::Quick(result),
+                            score,
+                        });
+                    }
+                }
+
+                if !default_search || preferences.search_plugins {
+                    for (result, score) in lucent_core::plugins::search(&query, category) {
+                        rows.push(Row {
+                            item: result.item.clone(),
+                            target: Target::Quick(result),
+                            score,
+                        });
+                    }
+                }
+            }
             rows.sort_unstable_by(|a, b| {
                 b.score
                     .cmp(&a.score)
@@ -1080,6 +1123,36 @@ impl Results {
 
                     return;
                 }
+                if matches!(&quick.kind, QuickKind::Workflow(_)) {
+                    let center = rect.center();
+
+                    let scale = rect.width() / 35.0;
+
+                    let color = accent.gamma_multiply(opacity);
+
+                    let stroke = egui::Stroke::new(1.7 * scale, color);
+
+                    let p = |x: f32, y: f32| center + vec2(x, y) * scale;
+
+                    painter.line_segment([p(0.0, -6.0), p(0.0, 0.0)], stroke);
+
+                    painter.line_segment([p(-9.0, 0.0), p(9.0, 0.0)], stroke);
+
+                    painter.line_segment([p(-9.0, 0.0), p(-9.0, 5.0)], stroke);
+
+                    painter.line_segment([p(9.0, 0.0), p(9.0, 5.0)], stroke);
+
+                    for (x, y) in [(0.0, -10.0), (-9.0, 9.0), (9.0, 9.0)] {
+                        painter.rect_stroke(
+                            Rect::from_center_size(p(x, y), vec2(8.0, 8.0) * scale),
+                            CornerRadius::same(2),
+                            stroke,
+                            egui::StrokeKind::Inside,
+                        );
+                    }
+
+                    return;
+                }
                 let factor = if quick.symbol.chars().count() > 2 {
                     0.25
                 } else {
@@ -1436,26 +1509,55 @@ impl Results {
             primary,
         );
 
-        let detail = if command {
-            quick.detail.clone()
-        } else {
-            Self::truncate(&quick.detail, 220)
-        };
+        let is_workflow = matches!(&quick.kind, QuickKind::Workflow(_),);
 
-        Self::wrapped(
-            painter,
-            &detail,
-            Rect::from_min_max(
-                pos2(preview.left() + 16.0, preview.top() + 204.0),
-                pos2(preview.right() - 16.0, preview.bottom() - 102.0),
-            ),
-            if command {
-                FontId::monospace(12.0)
-            } else {
-                FontId::proportional(13.0)
-            },
-            secondary,
+        let detail_rect = Rect::from_min_max(
+            pos2(preview.left() + 16.0, preview.top() + 204.0),
+            pos2(preview.right() - 16.0, preview.bottom() - 102.0),
         );
+
+        if is_workflow {
+            ui.scope_builder(egui::UiBuilder::new().max_rect(detail_rect), |ui| {
+                ui.set_clip_rect(detail_rect.intersect(painter.clip_rect()));
+
+                egui::ScrollArea::vertical()
+                    .id_salt(("workflow-preview", row.item.id.as_str()))
+                    .max_height(detail_rect.height())
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| {
+                        ui.set_width(detail_rect.width() - 12.0);
+
+                        for line in quick.detail.lines() {
+                            ui.add(
+                                egui::Label::new(
+                                    egui::RichText::new(line).size(13.0).color(secondary),
+                                )
+                                .wrap(),
+                            );
+
+                            ui.add_space(4.0);
+                        }
+                    });
+            });
+        } else {
+            let detail = if command {
+                quick.detail.clone()
+            } else {
+                Self::truncate(&quick.detail, 220)
+            };
+
+            Self::wrapped(
+                painter,
+                &detail,
+                detail_rect,
+                if command {
+                    FontId::monospace(12.0)
+                } else {
+                    FontId::proportional(13.0)
+                },
+                secondary,
+            );
+        }
 
         if confirming {
             painter.text(
@@ -1463,6 +1565,8 @@ impl Results {
                 Align2::CENTER_CENTER,
                 if command {
                     "Run the displayed command?"
+                } else if is_workflow {
+                    "Review and confirm this workflow?"
                 } else {
                     "Confirm this system action?"
                 },

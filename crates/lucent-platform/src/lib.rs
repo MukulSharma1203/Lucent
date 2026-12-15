@@ -6,6 +6,7 @@ pub mod controls;
 pub mod detached;
 pub mod files;
 pub mod preview;
+pub mod workflows;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Platform {

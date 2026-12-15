@@ -128,9 +128,32 @@ fn open_website(address: &str) -> Result<(), String> {
     crate::detached::run("gio", &["open", address])
 }
 
+fn open_lucent_settings() -> Result<(), String> {
+    let executable = std::env::current_exe().map_err(|error| error.to_string())?;
+
+    let directory = executable
+        .parent()
+        .ok_or("Executable directory unavailable")?;
+
+    let name = if cfg!(target_os = "windows") {
+        "lucent-settings.exe"
+    } else {
+        "lucent-settings"
+    };
+
+    let path = directory.join(name);
+
+    if !path.is_file() {
+        return Err("Lucent Settings is not installed".into());
+    }
+
+    crate::detached::spawn(Command::new(path))
+}
+
 #[cfg(target_os = "linux")]
 fn system_action(action: SystemAction) -> Result<(), String> {
     match action {
+        SystemAction::LucentSettings => open_lucent_settings(),
         SystemAction::Lock => lock_screen(),
 
         SystemAction::Sleep => run("systemctl", &["suspend"]),
@@ -250,6 +273,7 @@ fn open_website(address: &str) -> Result<(), String> {
 #[cfg(target_os = "windows")]
 fn system_action(action: SystemAction) -> Result<(), String> {
     match action {
+        SystemAction::LucentSettings => open_lucent_settings(),
         SystemAction::Lock => windows::lock(),
 
         SystemAction::Sleep => windows::sleep(),
@@ -294,6 +318,7 @@ pub fn execute(kind: &QuickKind, confirmed: bool) -> Result<(), String> {
     #[cfg(any(target_os = "linux", target_os = "windows"))]
     {
         match kind {
+            QuickKind::Workflow(workflow) => crate::workflows::execute(workflow, confirmed),
             QuickKind::Control(action) => {
                 if matches!(
                     action,
