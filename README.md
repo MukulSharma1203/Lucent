@@ -127,6 +127,8 @@ lucent-setup
 
 The DEB package is built against Ubuntu 24.04. Compatibility with other Ubuntu and Debian versions may vary.
 
+### NOTE : ON GNOME , AFTER INSTALLATION , ENABLE THE LUCENT CLIPBOARD AND LUCENT INTEGRATION EXTENSIONS FROM EXTENSION MANAGER
+
 ### Arch Linux
 
 Clone this repository and enter the Lucent directory.
