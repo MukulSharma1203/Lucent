@@ -25,3 +25,6 @@ wayland-protocols = { version = "0.32.13", features = [
     "client",
     "staging"
 ] }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+raw-window-handle = "0.6"

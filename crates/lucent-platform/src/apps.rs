@@ -254,7 +254,7 @@ fn scan_windows_directory(
                 keywords: launch_id.clone(),
                 category: SearchCategory::Applications,
             },
-            icon_path: None,
+            icon_path: Some(path.clone()),
             executable: launch_id.clone(),
             launch_id,
         });
@@ -263,27 +263,47 @@ fn scan_windows_directory(
 
 #[cfg(target_os = "linux")]
 pub fn launch(app: &Application) -> Result<(), String> {
-    let output = std::process::Command::new("systemd-run")
-        .args([
-            "--user",
-            "--collect",
-            "--quiet",
-            "--service-type=exec",
-            "--property=ExitType=cgroup",
-            "--slice=app.slice",
-            "--expand-environment=no",
-            "--",
-            "/usr/bin/gtk-launch",
-        ])
-        .arg(&app.launch_id)
-        .output()
-        .map_err(|error| error.to_string())?;
+    let program = crate::desktop::first_available(&["gtk-launch", "gtk-launch-3.0"]);
 
-    if output.status.success() {
-        Ok(())
-    } else {
-        Err(String::from_utf8_lossy(&output.stderr).trim().to_string())
+    if let Some(program) = program {
+        return crate::detached::run(&program, [&app.launch_id]);
     }
+
+    let desktop_file =
+        find_desktop_file(&app.launch_id).ok_or("Application desktop file not found")?;
+
+    crate::detached::run(
+        "gio",
+        [std::ffi::OsStr::new("launch"), desktop_file.as_os_str()],
+    )
+}
+
+#[cfg(target_os = "linux")]
+fn find_desktop_file(id: &str) -> Option<std::path::PathBuf> {
+    use std::path::PathBuf;
+
+    let mut directories = Vec::new();
+
+    if let Some(data) = std::env::var_os("XDG_DATA_HOME") {
+        directories.push(PathBuf::from(data));
+    } else if let Some(home) = std::env::var_os("HOME") {
+        directories.push(PathBuf::from(home).join(".local/share"));
+    }
+
+    let data_dirs =
+        std::env::var_os("XDG_DATA_DIRS").unwrap_or_else(|| "/usr/local/share:/usr/share".into());
+
+    directories.extend(std::env::split_paths(&data_dirs));
+
+    for directory in directories {
+        let candidate = directory.join("applications").join(id);
+
+        if candidate.is_file() {
+            return Some(candidate);
+        }
+    }
+
+    None
 }
 
 #[cfg(target_os = "windows")]
@@ -334,8 +354,14 @@ pub fn load_icon(path: &Path, size: i32) -> Option<AppIcon> {
 }
 
 #[cfg(target_os = "windows")]
-pub fn load_icon(_: &Path, _: i32) -> Option<AppIcon> {
-    None
+pub fn load_icon(path: &std::path::Path, size: i32) -> Option<AppIcon> {
+    let icon = file_icon_provider::get_file_icon(path, size.clamp(16, 256) as u16).ok()?;
+
+    Some(AppIcon {
+        width: icon.width as usize,
+        height: icon.height as usize,
+        rgba: icon.pixels,
+    })
 }
 
 #[cfg(not(any(target_os = "linux", target_os = "windows")))]

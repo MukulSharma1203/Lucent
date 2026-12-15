@@ -1,3 +1,7 @@
+#[cfg(target_os = "windows")]
+#[path = "../windows_backdrop.rs"]
+mod windows_backdrop;
+
 use eframe::egui::{self, Color32, RichText};
 
 use lucent_core::{
@@ -957,8 +961,22 @@ impl Settings {
             }
         }
 
-        #[cfg(not(target_os = "linux"))]
-        ui.label("Native clipboard monitoring is not implemented yet.");
+        #[cfg(target_os = "windows")]
+        {
+            let mut enabled = lucent_platform::windows_clipboard::enabled();
+
+            if ui
+                .checkbox(&mut enabled, "Capture clipboard history")
+                .changed()
+            {
+                let result = lucent_platform::windows_clipboard::set_enabled(enabled);
+
+                self.report(result, "Clipboard monitoring updated");
+            }
+        }
+
+        #[cfg(not(any(target_os = "linux", target_os = "windows")))]
+        ui.label("Clipboard monitoring unavailable.");
 
         ui.add_space(10.0);
 
@@ -991,11 +1009,25 @@ impl Settings {
 
         ui.label("Shortcut command");
 
+        #[cfg(target_os = "linux")]
         ui.monospace("~/.local/bin/lucent toggle");
+
+        #[cfg(target_os = "windows")]
+        ui.monospace("lucent-hotkey.exe");
 
         if ui.button("Open Keyboard Settings").clicked() {
             #[cfg(target_os = "linux")]
-            let result = detached::run("gnome-control-center", ["keyboard"]);
+            let result = match lucent_platform::desktop::current() {
+                lucent_platform::desktop::Desktop::Kde => {
+                    detached::run("systemsettings", ["kcm_keys"])
+                }
+
+                lucent_platform::desktop::Desktop::Gnome => {
+                    detached::run("gnome-control-center", ["keyboard"])
+                }
+
+                _ => Err("Use your desktop's native shortcut settings.".into()),
+            };
 
             #[cfg(not(target_os = "linux"))]
             let result: Result<(), String> =
@@ -1175,6 +1207,13 @@ fn main() -> eframe::Result<()> {
     eframe::run_native(
         "Lucent Settings",
         options,
-        Box::new(|cc| Ok(Box::new(Settings::new(&cc.egui_ctx)))),
+        Box::new(|cc| {
+            #[cfg(target_os = "windows")]
+            if Preferences::load().blur {
+                windows_backdrop::enable(cc);
+            }
+
+            Ok(Box::new(Settings::new(&cc.egui_ctx)))
+        }),
     )
 }

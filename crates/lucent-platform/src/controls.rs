@@ -104,7 +104,12 @@ pub fn execute(action: &ControlAction) -> Result<(), String> {
     }
 }
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(target_os = "windows")]
+pub fn execute(action: &ControlAction) -> Result<(), String> {
+    crate::windows_controls::execute(action)
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "windows")))]
 pub fn execute(_: &ControlAction) -> Result<(), String> {
-    Err("Advanced system controls are not available on this platform yet".into())
+    Err("Unsupported platform".into())
 }

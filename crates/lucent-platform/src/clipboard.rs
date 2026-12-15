@@ -277,9 +277,16 @@ pub fn restore(id: &str) -> Result<(), String> {
     }
 }
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(target_os = "windows")]
+pub fn restore(id: &str) -> Result<(), String> {
+    let path = entry_path(id).ok_or("Invalid clipboard entry")?;
+
+    crate::windows_clipboard::restore_path(&path)
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "windows")))]
 pub fn restore(_: &str) -> Result<(), String> {
-    Err("Native clipboard backend not implemented yet".into())
+    Err("Unsupported clipboard platform".into())
 }
 
 #[cfg(test)]

@@ -3,6 +3,7 @@ pub mod apps;
 pub mod browser;
 pub mod clipboard;
 pub mod controls;
+pub mod desktop;
 pub mod detached;
 pub mod files;
 pub mod preview;
@@ -58,3 +59,9 @@ pub fn desktop_environment() -> String {
         Platform::Unsupported => "Unknown".into(),
     }
 }
+
+#[cfg(target_os = "windows")]
+pub mod windows_controls;
+
+#[cfg(target_os = "windows")]
+pub mod windows_clipboard;
