@@ -1,0 +1,10 @@
+[Desktop Entry]
+Name=Lucent
+Comment=Fast and elegant application launcher
+Exec=lucent toggle
+Icon=lucent
+Terminal=false
+Type=Application
+Categories=Utility;
+Keywords=Search;Spotlight;Launcher;Files;
+StartupNotify=false

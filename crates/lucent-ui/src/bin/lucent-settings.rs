@@ -618,10 +618,11 @@ impl Settings {
                     }
                 });
 
-                if let Some(source) = dropped {
-                    if *source != position && *source < count {
-                        reorder = Some((*source, position));
-                    }
+                if let Some(source) = dropped
+                    && *source != position
+                    && *source < count
+                {
+                    reorder = Some((*source, position));
                 }
             });
 
@@ -1117,10 +1118,8 @@ impl eframe::App for Settings {
                     self.save_preferences();
                 }
 
-                if self.workflows_dirty {
-                    if ui.button("Save Workflows").clicked() {
-                        self.save_workflows();
-                    }
+                if self.workflows_dirty && ui.button("Save Workflows").clicked() {
+                    self.save_workflows();
                 }
 
                 if self.worker.is_some() {

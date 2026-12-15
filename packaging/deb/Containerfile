@@ -1,0 +1,33 @@
+FROM ubuntu:24.04
+
+ENV DEBIAN_FRONTEND=noninteractive
+
+RUN apt-get update && apt-get install -y \
+    build-essential \
+    curl \
+    ca-certificates \
+    pkg-config \
+    libglib2.0-dev \
+    libgdk-pixbuf-2.0-dev \
+    libwayland-dev \
+    libxkbcommon-dev \
+    libgl1-mesa-dev \
+    libegl1-mesa-dev \
+    libx11-dev \
+    libxcursor-dev \
+    libxi-dev \
+    libxrandr-dev \
+    libudev-dev \
+    dpkg-dev \
+    python3 \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN curl --proto "=https" --tlsv1.2 \
+    -sSf https://sh.rustup.rs \
+    | sh -s -- -y --profile minimal
+
+ENV PATH="/root/.cargo/bin:${PATH}"
+
+WORKDIR /project
+
+CMD ["bash", "scripts/build-deb.sh"]

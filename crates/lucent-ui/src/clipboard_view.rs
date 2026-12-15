@@ -436,7 +436,7 @@ impl ClipboardView {
 
         painter.rect_filled(rect, CornerRadius::same(8), color.gamma_multiply(0.10));
 
-        let stroke = egui::Stroke::new(1.5, color);
+        let stroke = egui::Stroke::new(1.5_f32, color);
 
         let p = |x: f32, y: f32| center + vec2(x, y);
 
@@ -496,7 +496,7 @@ impl ClipboardView {
                 pos2(split, panel.top() + 16.0),
                 pos2(split, panel.bottom() - 16.0),
             ],
-            egui::Stroke::new(1.0, secondary.gamma_multiply(0.23)),
+            egui::Stroke::new(1.0_f32, secondary.gamma_multiply(0.23)),
         );
 
         painter.text(

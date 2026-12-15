@@ -172,6 +172,7 @@ impl LiquidSurface {
         mesh.add_triangle(index + 1, index + 3, index + 2);
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn paint_edge_tile(
         &self,
         mesh: &mut Mesh,
@@ -326,15 +327,14 @@ impl LiquidSurface {
         let mesh = MESH_CACHE.with(|cache| {
             let mut cache = cache.borrow_mut();
 
-            if let Some(previous) = cache.as_ref() {
-                if previous.surface == *self
-                    && previous.bounds == bounds
-                    && previous.pixels_per_point == pixels_per_point
-                    && previous.fill == fill
-                    && previous.border == border
-                {
-                    return Arc::clone(&previous.mesh);
-                }
+            if let Some(previous) = cache.as_ref()
+                && previous.surface == *self
+                && previous.bounds == bounds
+                && previous.pixels_per_point == pixels_per_point
+                && previous.fill == fill
+                && previous.border == border
+            {
+                return Arc::clone(&previous.mesh);
             }
 
             let mesh = Arc::new(self.build_mesh(bounds, pixels_per_point, fill, border));

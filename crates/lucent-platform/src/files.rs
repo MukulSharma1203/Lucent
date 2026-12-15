@@ -140,7 +140,7 @@ pub fn format_size(size: u64) -> String {
 }
 
 pub fn home_directory() -> Option<PathBuf> {
-    { std::env::var_os("HOME").map(PathBuf::from) }
+    std::env::var_os("HOME").map(PathBuf::from)
 }
 
 fn cache_directory() -> Option<PathBuf> {
@@ -323,7 +323,7 @@ pub fn open(path: &Path) -> Result<(), String> {
 
     #[cfg(target_os = "linux")]
     {
-        return crate::detached::run("gio", [std::ffi::OsStr::new("open"), path.as_os_str()]);
+        crate::detached::run("gio", [std::ffi::OsStr::new("open"), path.as_os_str()])
     }
 
     #[cfg(not(target_os = "linux"))]

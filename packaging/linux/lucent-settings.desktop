@@ -1,0 +1,9 @@
+[Desktop Entry]
+Name=Lucent Settings
+Comment=Configure Lucent
+Exec=lucent-settings
+Icon=lucent
+Terminal=false
+Type=Application
+Categories=Settings;
+StartupNotify=true

@@ -226,7 +226,7 @@ fn extract_wallpaper_color(path: &str) -> Option<[u8; 3]> {
     let mut sum = [0.0_f32; 3];
     let mut total = 0.0_f32;
 
-    for pixel in output.stdout.chunks_exact(3) {
+    for pixel in output.stdout.as_chunks::<3>().0 {
         let min = *pixel.iter().min()? as f32;
         let max = *pixel.iter().max()? as f32;
 
@@ -275,7 +275,7 @@ pub fn wallpaper_color(dark: bool) -> Option<[u8; 3]> {
 
         save_cached_color(dark, key, color);
 
-        return Some(color);
+        Some(color)
     }
 
     #[cfg(not(target_os = "linux"))]

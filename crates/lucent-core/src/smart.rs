@@ -91,10 +91,10 @@ pub fn normalize_action(query: &str) -> String {
             format!("change {control} to "),
             format!("change the {control} to "),
         ] {
-            if let Some(value) = normalized.strip_prefix(&prefix) {
-                if let Some(value) = percentage(value) {
-                    return format!("{control} {value}");
-                }
+            if let Some(value) = normalized.strip_prefix(&prefix)
+                && let Some(value) = percentage(value)
+            {
+                return format!("{control} {value}");
             }
         }
 
@@ -109,10 +109,10 @@ pub fn normalize_action(query: &str) -> String {
                 format!("{verb} {control} by "),
                 format!("{verb} the {control} by "),
             ] {
-                if let Some(value) = normalized.strip_prefix(&prefix) {
-                    if let Some(value) = percentage(value) {
-                        return format!("{control} {sign}{value}");
-                    }
+                if let Some(value) = normalized.strip_prefix(&prefix)
+                    && let Some(value) = percentage(value)
+                {
+                    return format!("{control} {sign}{value}");
                 }
             }
         }

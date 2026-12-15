@@ -134,10 +134,10 @@ fn chromium_profiles(root: &Path) -> Vec<PathBuf> {
 
         let name = name.to_string_lossy();
 
-        if name == "Default" || name.starts_with("Profile ") {
-            if entry.file_type().map(|kind| kind.is_dir()).unwrap_or(false) {
-                profiles.push(entry.path());
-            }
+        if (name == "Default" || name.starts_with("Profile "))
+            && entry.file_type().map(|kind| kind.is_dir()).unwrap_or(false)
+        {
+            profiles.push(entry.path());
         }
     }
 
@@ -381,7 +381,7 @@ pub fn search(mode: BrowserMode, query: &str) -> Vec<(QuickResult, u32)> {
         })
         .collect();
 
-    results.sort_unstable_by(|a, b| b.1.cmp(&a.1));
+    results.sort_unstable_by_key(|a| std::cmp::Reverse(a.1));
 
     results.truncate(MAX_RESULTS);
 

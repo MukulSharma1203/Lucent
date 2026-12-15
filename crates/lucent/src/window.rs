@@ -35,19 +35,19 @@ fn find_font() -> Option<PathBuf> {
 fn configure_fonts(context: &egui::Context) {
     let mut fonts = egui::FontDefinitions::default();
 
-    if let Some(path) = find_font() {
-        if let Ok(data) = std::fs::read(path) {
-            fonts.font_data.insert(
-                "lucent-font".into(),
-                Arc::new(egui::FontData::from_owned(data)),
-            );
+    if let Some(path) = find_font()
+        && let Ok(data) = std::fs::read(path)
+    {
+        fonts.font_data.insert(
+            "lucent-font".into(),
+            Arc::new(egui::FontData::from_owned(data)),
+        );
 
-            fonts
-                .families
-                .entry(egui::FontFamily::Proportional)
-                .or_default()
-                .insert(0, "lucent-font".into());
-        }
+        fonts
+            .families
+            .entry(egui::FontFamily::Proportional)
+            .or_default()
+            .insert(0, "lucent-font".into());
     }
 
     context.set_fonts(fonts);

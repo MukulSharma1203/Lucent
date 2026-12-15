@@ -1,0 +1,11 @@
+Package: lucent
+Version: 0.1.0
+Section: utils
+Priority: optional
+Architecture: amd64
+Maintainer: Mukul Sharma
+Depends: libc6, libgcc-s1, libglib2.0-0t64, libgdk-pixbuf-2.0-0, libgl1, libegl1, libxkbcommon0, libwayland-client0, libx11-6, fontconfig, systemd, python3
+Recommends: brightnessctl, network-manager, bluez, wireplumber, sqlite3, ffmpeg, poppler-utils, imagemagick
+Description: Spotlight-inspired Linux launcher
+ Lucent provides fluid liquid animations, fuzzy search,
+ clipboard history, file previews and custom workflows.

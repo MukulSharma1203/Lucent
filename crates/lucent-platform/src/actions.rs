@@ -87,10 +87,10 @@ fn open_settings(action: SystemAction) -> Result<(), String> {
                 _ => "",
             };
 
-            if !panel.is_empty() {
-                if let Some(program) = desktop::first_available(&["kcmshell6", "kcmshell5"]) {
-                    return crate::detached::run(&program, [panel]);
-                }
+            if !panel.is_empty()
+                && let Some(program) = desktop::first_available(&["kcmshell6", "kcmshell5"])
+            {
+                return crate::detached::run(&program, [panel]);
             }
 
             crate::detached::run("systemsettings", std::iter::empty::<&str>())
@@ -213,7 +213,7 @@ fn open_terminal(input: Option<&str>) -> Result<(), String> {
 
 #[cfg(target_os = "linux")]
 fn open_website(address: &str) -> Result<(), String> {
-    crate::detached::run("gio", &["open", address])
+    crate::detached::run("gio", ["open", address])
 }
 #[cfg(target_os = "linux")]
 fn logout_desktop() -> Result<(), String> {

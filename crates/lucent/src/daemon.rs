@@ -82,13 +82,13 @@ fn toggle_window(shared: &SharedState) -> Result<(), String> {
 }
 
 fn close_window(shared: &SharedState) {
-    if let Ok(mut state) = shared.lock() {
-        if let WindowState::Open(stdin) = &mut *state {
-            let _ = stdin.write_all(b"C");
-            let _ = stdin.flush();
+    if let Ok(mut state) = shared.lock()
+        && let WindowState::Open(stdin) = &mut *state
+    {
+        let _ = stdin.write_all(b"C");
+        let _ = stdin.flush();
 
-            *state = WindowState::Closing;
-        }
+        *state = WindowState::Closing;
     }
 }
 

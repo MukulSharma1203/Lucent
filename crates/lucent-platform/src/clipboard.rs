@@ -186,10 +186,9 @@ pub fn prune() {
         count += 1;
         total = total.saturating_add(entry.size);
 
-        if count > MAX_UNPINNED || total > MAX_UNPINNED_BYTES {
-            if !pin_path(&entry.path).is_file() {
-                let _ = fs::remove_file(&entry.path);
-            }
+        if (count > MAX_UNPINNED || total > MAX_UNPINNED_BYTES) && !pin_path(&entry.path).is_file()
+        {
+            let _ = fs::remove_file(&entry.path);
         }
     }
 }

@@ -40,9 +40,7 @@ impl SearchEngine {
     }
 
     fn fuzzy_score(&mut self, pattern: &Pattern, text: &str) -> Option<u32> {
-        pattern
-            .score(Utf32Str::new(text, &mut self.buffer), &mut self.matcher)
-            .map(|score| score as u32)
+        pattern.score(Utf32Str::new(text, &mut self.buffer), &mut self.matcher)
     }
 
     pub fn search(
@@ -101,10 +99,10 @@ impl SearchEngine {
                 0
             };
 
-            if score == 0 {
-                if let Some(value) = self.fuzzy_score(&pattern, &item.title) {
-                    score = 800 + value.min(350);
-                }
+            if score == 0
+                && let Some(value) = self.fuzzy_score(&pattern, &item.title)
+            {
+                score = 800 + value.min(350);
             }
 
             if score == 0 && (3..=48).contains(&query_length) && !query.contains(' ') {
@@ -134,10 +132,10 @@ impl SearchEngine {
 
                 if keywords.contains(&query) {
                     score = 400;
-                } else if query_length >= 3 {
-                    if let Some(value) = self.fuzzy_score(&pattern, &item.keywords) {
-                        score = 200 + value.min(180);
-                    }
+                } else if query_length >= 3
+                    && let Some(value) = self.fuzzy_score(&pattern, &item.keywords)
+                {
+                    score = 200 + value.min(180);
                 }
             }
 

@@ -1,0 +1,150 @@
+<svg xmlns="http://www.w3.org/2000/svg"
+     width="1024" height="1024"
+     viewBox="0 0 1024 1024">
+
+  <defs>
+    <linearGradient id="base" x1="0" y1="0" x2="0.8" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset=".45" stop-color="#e9eff8"/>
+      <stop offset="1" stop-color="#a5b9d6"/>
+    </linearGradient>
+
+    <radialGradient id="ambient" cx=".25" cy=".1" r=".9">
+      <stop offset="0" stop-color="#ffffff" stop-opacity=".95"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </radialGradient>
+
+    <linearGradient id="chrome" x1="0" y1="0" x2=".8" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset=".24" stop-color="#edf3fa"/>
+      <stop offset=".48" stop-color="#a2b1c7"/>
+      <stop offset=".7" stop-color="#687d9b"/>
+      <stop offset=".9" stop-color="#b9c8dc"/>
+      <stop offset="1" stop-color="#ffffff"/>
+    </linearGradient>
+
+    <radialGradient id="lens" cx=".3" cy=".15" r=".9">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset=".35" stop-color="#d9ebff"/>
+      <stop offset=".75" stop-color="#9bbce6"/>
+      <stop offset="1" stop-color="#688ab8"/>
+    </radialGradient>
+
+    <linearGradient id="reflection" x1="0" y1="0" x2=".3" y2="1">
+      <stop offset="0" stop-color="#ffffff" stop-opacity=".95"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity=".05"/>
+    </linearGradient>
+
+    <linearGradient id="handle" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0" stop-color="#637b9a"/>
+      <stop offset=".3" stop-color="#aebed3"/>
+      <stop offset=".55" stop-color="#f5f8fc"/>
+      <stop offset=".8" stop-color="#d2deed"/>
+      <stop offset="1" stop-color="#8499b6"/>
+    </linearGradient>
+
+    <filter id="baseShadow" x="-30%" y="-30%" width="160%" height="180%">
+      <feDropShadow dx="0" dy="24" stdDeviation="22"
+                    flood-color="#263d60" flood-opacity=".22"/>
+    </filter>
+
+    <filter id="objectShadow" x="-40%" y="-40%" width="180%" height="180%">
+      <feDropShadow dx="0" dy="25" stdDeviation="23"
+                    flood-color="#304d78" flood-opacity=".3"/>
+    </filter>
+
+    <clipPath id="lensClip">
+      <circle cx="433" cy="411" r="173"/>
+    </clipPath>
+  </defs>
+
+  <rect x="68" y="52"
+        width="888" height="888" rx="216"
+        fill="url(#base)"
+        filter="url(#baseShadow)"/>
+
+  <rect x="70" y="54"
+        width="884" height="884" rx="214"
+        fill="url(#ambient)"/>
+
+  <rect x="72" y="56"
+        width="880" height="880" rx="212"
+        fill="none"
+        stroke="#ffffff"
+        stroke-opacity=".8"
+        stroke-width="4"/>
+
+  <g filter="url(#objectShadow)">
+
+    <path d="M570 553 L748 731"
+          fill="none"
+          stroke="#647b9c"
+          stroke-width="112"
+          stroke-linecap="round"/>
+
+    <path d="M570 550 L748 728"
+          fill="none"
+          stroke="url(#handle)"
+          stroke-width="102"
+          stroke-linecap="round"/>
+
+    <path d="M595 551 L763 719"
+          fill="none"
+          stroke="#ffffff"
+          stroke-opacity=".55"
+          stroke-width="12"
+          stroke-linecap="round"/>
+
+    <circle cx="433" cy="411" r="228"
+            fill="url(#chrome)"
+            stroke="#8095b1"
+            stroke-width="2"/>
+
+    <circle cx="433" cy="411" r="221"
+            fill="none"
+            stroke="#ffffff"
+            stroke-opacity=".9"
+            stroke-width="5"/>
+
+    <circle cx="433" cy="411" r="185"
+            fill="#657e9f"/>
+
+    <circle cx="433" cy="411" r="177"
+            fill="url(#lens)"
+            stroke="#dce8f7"
+            stroke-width="5"/>
+
+    <g clip-path="url(#lensClip)">
+      <ellipse cx="370" cy="290"
+               rx="205" ry="120"
+               transform="rotate(-28 370 290)"
+               fill="url(#reflection)"/>
+
+      <ellipse cx="510" cy="566"
+               rx="190" ry="80"
+               fill="#b4d5ff"
+               opacity=".3"/>
+
+      <path d="M288 395 Q300 297 395 267"
+            fill="none"
+            stroke="#ffffff"
+            stroke-width="12"
+            stroke-linecap="round"
+            opacity=".85"/>
+    </g>
+
+    <circle cx="433" cy="411" r="171"
+            fill="none"
+            stroke="#ffffff"
+            stroke-opacity=".3"
+            stroke-width="3"/>
+
+    <path d="M239 363 A200 200 0 0 1 427 211"
+          fill="none"
+          stroke="#ffffff"
+          stroke-width="8"
+          stroke-linecap="round"
+          opacity=".9"/>
+
+  </g>
+</svg>

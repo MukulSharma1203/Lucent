@@ -42,6 +42,7 @@ const ROW_HEIGHT: f32 = 52.0;
 const VISIBLE_ROWS: usize = 7;
 
 #[derive(Clone)]
+#[allow(clippy::large_enum_variant)]
 enum Target {
     Application(Arc<Application>),
     File(Arc<FileEntry>),
@@ -941,7 +942,7 @@ impl Results {
                     painter.line_segment(
                         [
                             center + vec2(0.0, -12.0 * scale),
-                            center + vec2(0.0, -1.0 * scale),
+                            center + vec2(0.0, -scale),
                         ],
                         stroke,
                     );
@@ -1236,6 +1237,7 @@ impl Results {
         response.clicked() && enabled
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn draw_application(
         &mut self,
         ui: &mut egui::Ui,
@@ -1418,6 +1420,7 @@ impl Results {
         launch
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn draw_quick(
         &mut self,
         ui: &mut egui::Ui,
@@ -1595,7 +1598,10 @@ impl Results {
             painter.rect_stroke(
                 selection_rect,
                 CornerRadius::same(16),
-                egui::Stroke::new(1.4, Color32::from_rgb(110, 165, 255).gamma_multiply(alpha)),
+                egui::Stroke::new(
+                    1.4_f32,
+                    Color32::from_rgb(110, 165, 255).gamma_multiply(alpha),
+                ),
                 egui::StrokeKind::Inside,
             );
 
@@ -1666,7 +1672,7 @@ impl Results {
                 pos2(split, panel.top() + 16.0),
                 pos2(split, panel.bottom() - 16.0),
             ],
-            egui::Stroke::new(1.0, secondary.gamma_multiply(0.23)),
+            egui::Stroke::new(1.0_f32, secondary.gamma_multiply(0.23)),
         );
 
         let heading = match state.category {

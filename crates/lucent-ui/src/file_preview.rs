@@ -278,7 +278,7 @@ pub fn paint_file_icon(painter: &egui::Painter, rect: Rect, file: &FileEntry, ti
     painter.rect_stroke(
         body,
         CornerRadius::same(5),
-        egui::Stroke::new(1.0, color.gamma_multiply(0.70)),
+        egui::Stroke::new(1.0_f32, color.gamma_multiply(0.70)),
         egui::StrokeKind::Inside,
     );
 
