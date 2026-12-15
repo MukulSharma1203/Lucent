@@ -1,111 +1,45 @@
+mod blur;
+mod liquid;
+mod motion;
+mod theme;
+
 use eframe::egui::{
     self, Align, Align2, Color32, CornerRadius, FontId, Id, Pos2, Rect, Sense, Stroke, StrokeKind,
-    vec2,
+    pos2, vec2,
 };
 
 use lucent_core::{AppState, SearchCategory};
+
+use blur::NativeBlur;
+use liquid::{LiquidShape, LiquidSurface};
+use motion::{Spring, mix, segment};
+use theme::{Palette, load_palette};
+
 use std::time::Instant;
 
 const WIDTH: f32 = 850.0;
 const COLLAPSED_HEIGHT: f32 = 88.0;
 const EXPANDED_HEIGHT: f32 = 520.0;
 
-const SEARCH_WIDTH: f32 = 526.0;
+const MARGIN: f32 = 18.0;
+const FULL_WIDTH: f32 = 814.0;
+
 const SEARCH_HEIGHT: f32 = 64.0;
+const SEARCH_WIDTH: f32 = 526.0;
+
 const BUTTON_SIZE: f32 = 60.0;
 const BUTTON_GAP: f32 = 12.0;
 
-const TOTAL_WIDTH: f32 = SEARCH_WIDTH + 4.0 * (BUTTON_SIZE + BUTTON_GAP);
+const FROSTED_LIGHT_ALPHA: u8 = 155;
+const FROSTED_DARK_ALPHA: u8 = 175;
+const FALLBACK_ALPHA: u8 = 235;
 
-const OPEN_SPRING: f32 = 25.0;
-const CLOSE_SPRING: f32 = 32.0;
-const EXPAND_SPRING: f32 = 24.0;
-const COLLAPSE_SPRING: f32 = 29.0;
-const HOVER_SPRING: f32 = 28.0;
-const PRESS_SPRING: f32 = 38.0;
-
-const SEARCH_TEXT: Color32 = Color32::from_rgb(65, 52, 44);
-const SEARCH_HINT: Color32 = Color32::from_rgb(92, 76, 65);
-const ICON_COLOR: Color32 = Color32::from_rgb(100, 87, 78);
-const RESULTS_TEXT: Color32 = Color32::from_rgb(235, 235, 238);
-const MUTED_TEXT: Color32 = Color32::from_rgb(165, 165, 175);
-
-fn smoothstep(value: f32) -> f32 {
-    let t = value.clamp(0.0, 1.0);
-    t * t * (3.0 - 2.0 * t)
-}
-
-fn remap(value: f32, start: f32, end: f32) -> f32 {
-    ((value - start) / (end - start)).clamp(0.0, 1.0)
-}
-
-struct Spring {
-    value: f32,
-    velocity: f32,
-    target: f32,
-}
-
-impl Spring {
-    fn new(value: f32) -> Self {
-        Self {
-            value,
-            velocity: 0.0,
-            target: value,
-        }
-    }
-
-    fn set_target(&mut self, target: f32) {
-        self.target = target;
-    }
-
-    fn update(&mut self, dt: f32, frequency: f32) {
-        if !self.is_active() {
-            self.value = self.target;
-            self.velocity = 0.0;
-            return;
-        }
-
-        let displacement = self.value - self.target;
-        let decay = (-frequency * dt).exp();
-
-        let combined = self.velocity + frequency * displacement;
-
-        self.value = self.target + (displacement + combined * dt) * decay;
-
-        self.velocity = (self.velocity - frequency * combined * dt) * decay;
-
-        if (self.value - self.target).abs() < 0.0005 && self.velocity.abs() < 0.005 {
-            self.value = self.target;
-            self.velocity = 0.0;
-        }
-    }
-
-    fn is_active(&self) -> bool {
-        (self.value - self.target).abs() > 0.0005 || self.velocity.abs() > 0.005
-    }
-
-    fn progress(&self) -> f32 {
-        self.value.clamp(0.0, 1.0)
-    }
-}
-
-struct ButtonMotion {
-    hover: Spring,
-    press: Spring,
-}
-
-impl ButtonMotion {
-    fn new() -> Self {
-        Self {
-            hover: Spring::new(0.0),
-            press: Spring::new(0.0),
-        }
-    }
-
-    fn is_active(&self) -> bool {
-        self.hover.is_active() || self.press.is_active()
-    }
-}
+const CATEGORIES: [(SearchCategory, &str); 4] = [
+    (SearchCategory::Applications, "Applications"),
+    (SearchCategory::Files, "Files"),
+    (SearchCategory::Actions, "Actions"),
+    (SearchCategory::Clipboard, "Clipboard"),
+];
 
 pub struct WindowConfig {
     pub width: u32,
@@ -122,7 +56,7 @@ impl Default for WindowConfig {
             collapsed_height: COLLAPSED_HEIGHT as u32,
             expanded_height: EXPANDED_HEIGHT as u32,
             corner_radius: 32.0,
-            opacity: 0.85,
+            opacity: 0.92,
         }
     }
 }
@@ -131,18 +65,30 @@ pub struct LucentUI {
     pub state: AppState,
     pub config: WindowConfig,
 
-    first_frame: bool,
-    positioned_once: bool,
-    closing: bool,
-    native_expanded: bool,
-
     visibility: Spring,
+    morph: Spring,
     expansion: Spring,
 
-    buttons: [ButtonMotion; 4],
+    hover: [Spring; 4],
+
+    preview_category: Option<SearchCategory>,
+
+    native_expanded: bool,
+    closing: bool,
+    first_frame: bool,
+    positioned: bool,
+
+    palette: Palette,
+
+    blur: Option<NativeBlur>,
+    blur_initialized: bool,
+    blur_supported: bool,
+
+    previous_surface: Option<LiquidSurface>,
+    previous_bounds: Option<Rect>,
 
     last_frame: Instant,
-    delta_time: f32,
+    dt: f32,
 }
 
 impl Default for LucentUI {
@@ -154,18 +100,30 @@ impl Default for LucentUI {
             state,
             config: WindowConfig::default(),
 
-            first_frame: true,
-            positioned_once: false,
-            closing: false,
-            native_expanded: false,
-
             visibility: Spring::new(0.0),
+            morph: Spring::new(0.0),
             expansion: Spring::new(0.0),
 
-            buttons: std::array::from_fn(|_| ButtonMotion::new()),
+            hover: std::array::from_fn(|_| Spring::new(0.0)),
+
+            preview_category: None,
+
+            native_expanded: false,
+            closing: false,
+            first_frame: true,
+            positioned: false,
+
+            palette: load_palette(),
+
+            blur: None,
+            blur_initialized: false,
+            blur_supported: false,
+
+            previous_surface: None,
+            previous_bounds: None,
 
             last_frame: Instant::now(),
-            delta_time: 0.0,
+            dt: 0.0,
         }
     }
 }
@@ -175,13 +133,87 @@ impl LucentUI {
         Self::default()
     }
 
+    fn primary(&self) -> Color32 {
+        self.palette.primary
+    }
+
+    fn secondary(&self) -> Color32 {
+        self.palette.secondary
+    }
+
+    fn surface_alpha(&self) -> u8 {
+        if !self.blur_supported {
+            FALLBACK_ALPHA
+        } else if self.palette.dark {
+            FROSTED_DARK_ALPHA
+        } else {
+            FROSTED_LIGHT_ALPHA
+        }
+    }
+
+    fn surface_color(&self) -> Color32 {
+        self.palette.fill(self.surface_alpha())
+    }
+
+    fn initialize_blur(&mut self, frame: &eframe::Frame) {
+        if self.blur_initialized {
+            return;
+        }
+
+        self.blur_initialized = true;
+
+        if std::env::var("LUCENT_BLUR").as_deref() == Ok("0") {
+            return;
+        }
+
+        self.blur = NativeBlur::new(frame);
+
+        self.blur_supported = self
+            .blur
+            .as_ref()
+            .map(NativeBlur::supported)
+            .unwrap_or(false);
+    }
+
+    fn update_blur(&mut self, surface: &LiquidSurface, bounds: Rect) {
+        if !self.blur_supported {
+            return;
+        }
+
+        if self.visibility.progress() < 0.08 {
+            if let Some(blur) = &mut self.blur {
+                blur.update(&[]);
+            }
+
+            self.previous_surface = None;
+            self.previous_bounds = None;
+
+            return;
+        }
+
+        if self.previous_surface.as_ref() == Some(surface) && self.previous_bounds == Some(bounds) {
+            return;
+        }
+
+        let rectangles = surface.blur_region(bounds);
+
+        if let Some(blur) = &mut self.blur {
+            blur.update(&rectangles);
+        }
+
+        self.previous_surface = Some(surface.clone());
+        self.previous_bounds = Some(bounds);
+    }
+
     fn placeholder(&self) -> &'static str {
-        match self.state.category {
+        let category = self.preview_category.unwrap_or(self.state.category);
+
+        match category {
             SearchCategory::All => "Search",
-            SearchCategory::Applications => "Search Applications",
-            SearchCategory::Files => "Search Files",
-            SearchCategory::Actions => "Search Actions",
-            SearchCategory::Clipboard => "Search Clipboard",
+            SearchCategory::Applications => "Applications",
+            SearchCategory::Files => "Files",
+            SearchCategory::Actions => "Actions",
+            SearchCategory::Clipboard => "Clipboard",
         }
     }
 
@@ -189,256 +221,316 @@ impl LucentUI {
         !self.state.query.trim().is_empty() || self.state.category != SearchCategory::All
     }
 
-    fn draw_search_icon(painter: &egui::Painter, center: Pos2, color: Color32) {
-        painter.circle_stroke(center + vec2(-2.0, -2.0), 9.0, Stroke::new(2.2_f32, color));
-
-        painter.line_segment(
-            [center + vec2(4.5, 4.5), center + vec2(11.0, 11.0)],
-            Stroke::new(2.2_f32, color),
-        );
-    }
-
-    fn draw_apps_icon(painter: &egui::Painter, center: Pos2, color: Color32) {
-        let stroke = Stroke::new(2.2_f32, color);
-
-        painter.line_segment(
-            [center + vec2(-10.0, 10.0), center + vec2(3.0, -13.0)],
-            stroke,
-        );
-
-        painter.line_segment(
-            [center + vec2(-3.0, -13.0), center + vec2(10.0, 10.0)],
-            stroke,
-        );
-
-        painter.line_segment(
-            [center + vec2(-12.0, 4.0), center + vec2(12.0, 4.0)],
-            stroke,
-        );
-    }
-
-    fn draw_folder_icon(painter: &egui::Painter, center: Pos2, color: Color32) {
-        let stroke = Stroke::new(2.0_f32, color);
-
-        painter.add(egui::Shape::line(
-            vec![
-                center + vec2(-13.0, -9.0),
-                center + vec2(-5.0, -9.0),
-                center + vec2(-2.0, -6.0),
-                center + vec2(13.0, -6.0),
-                center + vec2(13.0, 10.0),
-                center + vec2(-13.0, 10.0),
-                center + vec2(-13.0, -9.0),
-            ],
-            stroke,
-        ));
-
-        painter.line_segment(
-            [center + vec2(-13.0, -2.0), center + vec2(13.0, -2.0)],
-            stroke,
-        );
-    }
-
-    fn draw_layers_icon(painter: &egui::Painter, center: Pos2, color: Color32) {
-        let stroke = Stroke::new(2.0_f32, color);
-
-        painter.add(egui::Shape::line(
-            vec![
-                center + vec2(0.0, -12.0),
-                center + vec2(12.0, -4.0),
-                center + vec2(0.0, 4.0),
-                center + vec2(-12.0, -4.0),
-                center + vec2(0.0, -12.0),
-            ],
-            stroke,
-        ));
-
-        painter.add(egui::Shape::line(
-            vec![
-                center + vec2(-7.0, 0.0),
-                center + vec2(-12.0, 4.0),
-                center + vec2(0.0, 12.0),
-                center + vec2(12.0, 4.0),
-                center + vec2(7.0, 0.0),
-            ],
-            stroke,
-        ));
-    }
-
-    fn draw_clipboard_icon(painter: &egui::Painter, center: Pos2, color: Color32) {
-        let stroke = Stroke::new(2.0_f32, color);
-
-        painter.rect_stroke(
-            Rect::from_center_size(center + vec2(4.0, -4.0), vec2(17.0, 23.0)),
-            CornerRadius::same(3),
-            stroke,
-            StrokeKind::Inside,
-        );
-
-        painter.rect_stroke(
-            Rect::from_center_size(center + vec2(-4.0, 4.0), vec2(17.0, 23.0)),
-            CornerRadius::same(3),
-            stroke,
-            StrokeKind::Inside,
-        );
-    }
-
-    fn draw_category_icon(
+    fn paint_icon(
         painter: &egui::Painter,
         center: Pos2,
         category: SearchCategory,
         color: Color32,
+        scale: f32,
     ) {
+        let p = |x: f32, y: f32| center + vec2(x, y) * scale;
+
+        let stroke = Stroke::new(2.0_f32 * scale, color);
+
         match category {
+            SearchCategory::All => {
+                painter.circle_stroke(p(-2.0, -2.0), 9.0 * scale, stroke);
+
+                painter.line_segment([p(4.5, 4.5), p(11.0, 11.0)], stroke);
+            }
+
             SearchCategory::Applications => {
-                Self::draw_apps_icon(painter, center, color);
+                painter.line_segment([p(-10.0, 10.0), p(3.0, -13.0)], stroke);
+
+                painter.line_segment([p(-3.0, -13.0), p(10.0, 10.0)], stroke);
+
+                painter.line_segment([p(-12.0, 4.0), p(12.0, 4.0)], stroke);
             }
 
             SearchCategory::Files => {
-                Self::draw_folder_icon(painter, center, color);
+                painter.add(egui::Shape::line(
+                    vec![
+                        p(-13.0, -9.0),
+                        p(-5.0, -9.0),
+                        p(-2.0, -6.0),
+                        p(13.0, -6.0),
+                        p(13.0, 10.0),
+                        p(-13.0, 10.0),
+                        p(-13.0, -9.0),
+                    ],
+                    stroke,
+                ));
+
+                painter.line_segment([p(-13.0, -2.0), p(13.0, -2.0)], stroke);
             }
 
             SearchCategory::Actions => {
-                Self::draw_layers_icon(painter, center, color);
+                painter.add(egui::Shape::line(
+                    vec![
+                        p(0.0, -12.0),
+                        p(12.0, -4.0),
+                        p(0.0, 4.0),
+                        p(-12.0, -4.0),
+                        p(0.0, -12.0),
+                    ],
+                    stroke,
+                ));
+
+                painter.add(egui::Shape::line(
+                    vec![
+                        p(-7.0, 0.0),
+                        p(-12.0, 4.0),
+                        p(0.0, 12.0),
+                        p(12.0, 4.0),
+                        p(7.0, 0.0),
+                    ],
+                    stroke,
+                ));
             }
 
             SearchCategory::Clipboard => {
-                Self::draw_clipboard_icon(painter, center, color);
-            }
+                painter.rect_stroke(
+                    Rect::from_center_size(p(4.0, -4.0), vec2(17.0, 23.0) * scale),
+                    CornerRadius::same(3),
+                    stroke,
+                    StrokeKind::Inside,
+                );
 
-            SearchCategory::All => {
-                Self::draw_search_icon(painter, center, color);
+                painter.rect_stroke(
+                    Rect::from_center_size(p(-4.0, 4.0), vec2(17.0, 23.0) * scale),
+                    CornerRadius::same(3),
+                    stroke,
+                    StrokeKind::Inside,
+                );
             }
         }
     }
 
-    fn draw_glass(painter: &egui::Painter, rect: Rect, radius: u8, alpha: u8) {
-        painter.rect_filled(
-            rect.translate(vec2(0.0, 2.0)),
-            CornerRadius::same(radius),
-            Color32::from_black_alpha(18),
-        );
-
-        painter.rect_filled(
-            rect,
-            CornerRadius::same(radius),
-            Color32::from_rgba_unmultiplied(248, 235, 224, alpha),
-        );
+    fn draw_static_surface(&self, painter: &egui::Painter, rect: Rect, radius: u8) {
+        painter.rect_filled(rect, CornerRadius::same(radius), self.surface_color());
 
         painter.rect_stroke(
             rect,
             CornerRadius::same(radius),
-            Stroke::new(1.2_f32, Color32::from_white_alpha(115)),
-            StrokeKind::Inside,
-        );
-
-        painter.rect_stroke(
-            rect.shrink(1.5),
-            CornerRadius::same(radius.saturating_sub(1)),
-            Stroke::new(0.5_f32, Color32::from_white_alpha(45)),
+            Stroke::new(0.8_f32, self.palette.border),
             StrokeKind::Inside,
         );
     }
 
-    fn category_button(
-        &mut self,
-        ui: &mut egui::Ui,
-        rect: Rect,
-        category: SearchCategory,
-        tooltip: &str,
+    fn header_top(&self) -> f32 {
+        12.0 + 7.0 * (1.0 - self.visibility.progress())
+    }
+
+    fn button_geometry(
+        &self,
         index: usize,
-    ) -> bool {
-        let response = ui.interact(
-            rect,
-            Id::new(format!("category-{category:?}")),
-            Sense::click(),
-        );
+        reveal: f32,
+        absorb: f32,
+        top: f32,
+    ) -> (Pos2, f32, f32) {
+        let delay = index as f32 * 0.035;
 
-        let selected = self.state.category == category;
+        let emerge = segment(reveal, delay, 0.93 + delay * 0.5);
 
-        let hover_target = if selected {
-            1.0
-        } else if response.hovered() {
-            0.8
-        } else {
-            0.0
-        };
+        let final_x = MARGIN
+            + SEARCH_WIDTH
+            + BUTTON_GAP
+            + BUTTON_SIZE * 0.5
+            + index as f32 * (BUTTON_SIZE + BUTTON_GAP);
 
-        let press_target = if response.is_pointer_button_down_on() {
-            1.0
-        } else {
-            0.0
-        };
+        let initial_x = MARGIN + FULL_WIDTH - 38.0;
 
-        let motion = &mut self.buttons[index];
+        let x = mix(initial_x, final_x, emerge);
 
-        motion.hover.set_target(hover_target);
-        motion.press.set_target(press_target);
+        let radius = mix(13.0, BUTTON_SIZE * 0.5, emerge);
 
-        motion.hover.update(self.delta_time, HOVER_SPRING);
+        let absorb_delay = index as f32 * 0.045;
 
-        motion.press.update(self.delta_time, PRESS_SPRING);
+        let absorption = segment(absorb, absorb_delay, 0.65 + absorb_delay);
 
-        let hover = motion.hover.progress();
-        let press = motion.press.progress();
+        let absorbed_x = mix(x, MARGIN + FULL_WIDTH - 35.0, absorption);
 
-        let scale = 1.0 + 0.055 * hover - 0.09 * press;
+        let center = pos2(absorbed_x, top + SEARCH_HEIGHT * 0.5);
 
-        let animated_rect = Rect::from_center_size(rect.center(), rect.size() * scale);
+        let hover = self.hover[index].progress();
 
-        let alpha = (215.0 + hover * 40.0) as u8;
+        let radius = radius * (1.0 + hover * 0.035);
 
-        Self::draw_glass(
-            ui.painter(),
-            animated_rect,
-            (animated_rect.height() / 2.0).round() as u8,
-            alpha,
-        );
+        let opacity = segment(reveal, 0.43 + delay, 0.88 + delay) * (1.0 - absorption);
 
-        Self::draw_category_icon(ui.painter(), animated_rect.center(), category, ICON_COLOR);
-
-        let clicked = response.clicked();
-
-        response.on_hover_text(tooltip);
-
-        if clicked && !self.closing {
-            if selected {
-                self.state.set_category(SearchCategory::All);
-            } else {
-                self.state.set_category(category);
-            }
-
-            return true;
-        }
-
-        false
+        (center, radius, opacity)
     }
 
-    fn draw_header(&mut self, ui: &mut egui::Ui, bounds: Rect) {
-        let visibility = self.visibility.progress();
+    fn update_window(&mut self, ctx: &egui::Context) {
+        let expand = self.wants_expanded() && !self.closing;
 
-        let translation = 9.0 * (1.0 - visibility);
+        if expand && !self.native_expanded {
+            ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(vec2(
+                WIDTH,
+                EXPANDED_HEIGHT,
+            )));
 
-        let center_y = bounds.top() + COLLAPSED_HEIGHT / 2.0 + translation;
+            self.native_expanded = true;
+        }
 
-        let start_x = bounds.center().x - TOTAL_WIDTH / 2.0;
+        let ready = ctx.input(|i| i.viewport_rect().height() >= EXPANDED_HEIGHT - 4.0);
 
-        let search_rect = Rect::from_min_size(
-            Pos2::new(start_x, center_y - SEARCH_HEIGHT / 2.0),
-            vec2(SEARCH_WIDTH, SEARCH_HEIGHT),
+        if expand && ready {
+            self.expansion.set_target(1.0);
+        } else if !expand {
+            self.expansion.set_target(0.0);
+        }
+
+        self.expansion
+            .update(self.dt, if expand { 20.0 } else { 25.0 });
+
+        if expand && !ready {
+            ctx.request_repaint();
+        }
+
+        if !expand && self.native_expanded && !self.expansion.active() {
+            ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(vec2(
+                WIDTH,
+                COLLAPSED_HEIGHT,
+            )));
+
+            self.native_expanded = false;
+        }
+    }
+
+    fn update_position(&mut self, ctx: &egui::Context) {
+        if self.positioned {
+            return;
+        }
+
+        if let Some(size) = ctx.input(|i| i.viewport().monitor_size) {
+            ctx.send_viewport_cmd(egui::ViewportCommand::OuterPosition(pos2(
+                ((size.x - WIDTH) / 2.0).max(0.0),
+                ((size.y - EXPANDED_HEIGHT) / 2.0).max(0.0),
+            )));
+
+            self.positioned = true;
+        }
+    }
+
+    fn draw_surface(&mut self, ui: &egui::Ui) {
+        let top = self.header_top();
+
+        let reveal = self.morph.progress();
+        let expand = self.expansion.progress();
+
+        let absorb = segment(expand, 0.0, 0.48);
+
+        let contraction = segment(reveal, 0.02, 0.68);
+
+        let width = mix(
+            mix(FULL_WIDTH, SEARCH_WIDTH, contraction),
+            FULL_WIDTH,
+            absorb,
         );
 
-        Self::draw_glass(ui.painter(), search_rect, 32, 225);
+        let grow = segment(expand, 0.15, 1.0);
 
-        Self::draw_search_icon(
+        let height = mix(SEARCH_HEIGHT, EXPANDED_HEIGHT - 24.0, grow);
+
+        let rect = Rect::from_min_size(pos2(MARGIN, top), vec2(width, height));
+
+        let radius = mix(32.0, 25.0, grow);
+
+        let settled = !self.morph.active()
+            && !self.expansion.active()
+            && !self.hover.iter().any(Spring::active);
+
+        let blending = if settled {
+            0.0
+        } else {
+            mix(32.0, 8.0, segment(reveal, 0.5, 1.0))
+        };
+
+        let mut surface = LiquidSurface::new(blending);
+
+        surface.add(LiquidShape::RoundedRect {
+            rect,
+            radius: if settled { radius.round() } else { radius },
+        });
+
+        let show_circles = if settled {
+            reveal > 0.99 && expand < 0.01
+        } else {
+            reveal > 0.015 && absorb < 0.985
+        };
+
+        if show_circles {
+            for index in 0..4 {
+                let (center, r, _) = self.button_geometry(index, reveal, absorb, top);
+
+                surface.add(LiquidShape::Circle { center, radius: r });
+            }
+        }
+
+        let paint_height = (top + height + 6.0).max(COLLAPSED_HEIGHT);
+
+        let bounds =
+            Rect::from_min_max(pos2(0.0, 0.0), pos2(WIDTH, paint_height)).intersect(ui.max_rect());
+
+        if settled {
+            self.draw_static_surface(ui.painter(), rect, radius.round() as u8);
+
+            if show_circles {
+                for index in 0..4 {
+                    let (center, r, _) = self.button_geometry(index, reveal, absorb, top);
+
+                    self.draw_static_surface(
+                        ui.painter(),
+                        Rect::from_center_size(center, vec2(r * 2.0, r * 2.0)),
+                        r.round() as u8,
+                    );
+                }
+            }
+        } else {
+            surface.paint(
+                ui.painter(),
+                bounds,
+                ui.ctx().pixels_per_point(),
+                &self.palette,
+                self.surface_alpha(),
+            );
+        }
+
+        self.update_blur(&surface, bounds);
+    }
+
+    fn draw_header(&mut self, ui: &mut egui::Ui) {
+        let top = self.header_top();
+        let reveal = self.morph.progress();
+        let expand = self.expansion.progress();
+
+        let absorb = segment(expand, 0.0, 0.48);
+
+        let contraction = segment(reveal, 0.02, 0.68);
+
+        let width = mix(
+            mix(FULL_WIDTH, SEARCH_WIDTH, contraction),
+            FULL_WIDTH,
+            absorb,
+        );
+
+        let center_y = top + SEARCH_HEIGHT / 2.0;
+
+        let primary = self.primary();
+        let secondary = self.secondary();
+
+        Self::paint_icon(
             ui.painter(),
-            Pos2::new(search_rect.left() + 32.0, search_rect.center().y),
-            ICON_COLOR,
+            pos2(MARGIN + 32.0, center_y),
+            self.state.category,
+            secondary,
+            1.0,
         );
 
-        let edit_rect = Rect::from_min_max(
-            Pos2::new(search_rect.left() + 60.0, search_rect.top() + 8.0),
-            Pos2::new(search_rect.right() - 22.0, search_rect.bottom() - 8.0),
+        let edit_rect = Rect::from_min_size(
+            pos2(MARGIN + 60.0, top + 8.0),
+            vec2((width - 88.0).max(50.0), SEARCH_HEIGHT - 16.0),
         );
 
         let placeholder = self.placeholder();
@@ -448,22 +540,22 @@ impl LucentUI {
             egui::TextEdit::singleline(&mut self.state.query)
                 .id(Id::new("lucent-search"))
                 .frame(false)
-                .desired_width(edit_rect.width())
                 .margin(vec2(0.0, 0.0))
+                .desired_width(edit_rect.width())
                 .font(FontId::proportional(26.0))
-                .text_color(SEARCH_TEXT)
                 .horizontal_align(Align::Min)
                 .vertical_align(Align::Center)
+                .text_color(primary)
                 .interactive(!self.closing),
         );
 
         if self.state.query.is_empty() {
             ui.painter().text(
-                Pos2::new(edit_rect.left(), search_rect.center().y),
+                pos2(edit_rect.left(), center_y),
                 Align2::LEFT_CENTER,
                 placeholder,
                 FontId::proportional(26.0),
-                SEARCH_HINT,
+                secondary,
             );
         }
 
@@ -474,241 +566,157 @@ impl LucentUI {
 
         if response.changed() {
             self.state.selected_index = 0;
+            ui.ctx().request_repaint();
         }
 
-        let categories = [
-            (SearchCategory::Applications, "Applications"),
-            (SearchCategory::Files, "Files"),
-            (SearchCategory::Actions, "Actions"),
-            (SearchCategory::Clipboard, "Clipboard"),
-        ];
+        self.preview_category = None;
 
-        let mut x = search_rect.right() + BUTTON_GAP;
+        for (index, (category, _)) in CATEGORIES.iter().enumerate() {
+            let (center, radius, opacity) = self.button_geometry(index, reveal, absorb, top);
 
-        for (index, (category, tooltip)) in categories.iter().enumerate() {
-            let rect = Rect::from_min_size(
-                Pos2::new(x, center_y - BUTTON_SIZE / 2.0),
-                vec2(BUTTON_SIZE, BUTTON_SIZE),
-            );
-
-            if self.category_button(ui, rect, *category, tooltip, index) {
-                response.request_focus();
+            if opacity < 0.01 {
+                self.hover[index].set_target(0.0);
+                self.hover[index].update(self.dt, 30.0);
+                continue;
             }
 
-            x += BUTTON_SIZE + BUTTON_GAP;
+            let hitbox = Rect::from_center_size(center, vec2(radius * 2.0, radius * 2.0));
+
+            let button = ui.interact(hitbox, Id::new(("category", index)), Sense::click());
+
+            let hovered = button.hovered() && opacity > 0.5;
+
+            self.hover[index].set_target(if hovered { 1.0 } else { 0.0 });
+
+            self.hover[index].update(self.dt, 30.0);
+
+            if hovered {
+                self.preview_category = Some(*category);
+
+                ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+            }
+
+            Self::paint_icon(
+                ui.painter(),
+                center,
+                *category,
+                secondary.gamma_multiply(opacity),
+                mix(0.72, 1.0, opacity),
+            );
+
+            if button.clicked() && opacity > 0.5 && !self.closing {
+                self.state.set_category(*category);
+                response.request_focus();
+                ui.ctx().request_repaint();
+            }
         }
     }
 
-    fn draw_results(&self, ui: &mut egui::Ui, bounds: Rect) {
+    fn draw_results(&self, ui: &mut egui::Ui) {
         let progress = self.expansion.progress();
 
-        if progress <= 0.001 {
+        if progress < 0.22 {
             return;
         }
 
-        let start_x = bounds.center().x - TOTAL_WIDTH / 2.0;
+        let alpha = segment(progress, 0.25, 0.86);
 
-        let panel_top = bounds.top() + COLLAPSED_HEIGHT + 4.0;
+        let top = self.header_top() + SEARCH_HEIGHT;
 
-        let full_height = EXPANDED_HEIGHT - COLLAPSED_HEIGHT - 16.0;
+        let animated_bottom = mix(top, EXPANDED_HEIGHT - 12.0, segment(progress, 0.15, 1.0));
 
-        let animated_height = full_height * progress;
-
-        let panel = Rect::from_min_size(
-            Pos2::new(start_x, panel_top),
-            vec2(TOTAL_WIDTH, animated_height),
+        let clip = Rect::from_min_max(
+            pos2(MARGIN + 8.0, top),
+            pos2(MARGIN + FULL_WIDTH - 8.0, animated_bottom.max(top)),
         );
 
-        let panel = panel.intersect(bounds);
+        let painter = ui.painter().with_clip_rect(clip);
 
-        if panel.height() < 2.0 {
-            return;
-        }
+        let primary = self.primary().gamma_multiply(alpha);
 
-        let radius = (panel.height() / 2.0).min(28.0).round() as u8;
+        let secondary = self.secondary().gamma_multiply(alpha);
 
-        let panel_opacity = smoothstep(remap(progress, 0.0, 0.45));
+        let split = MARGIN + FULL_WIDTH * 0.52;
 
-        let painter = ui.painter().with_clip_rect(panel.intersect(bounds));
-
-        painter.rect_filled(
-            panel,
-            CornerRadius::same(radius),
-            Color32::from_rgba_unmultiplied(28, 29, 33, (235.0 * panel_opacity) as u8),
+        painter.line_segment(
+            [
+                pos2(MARGIN + 20.0, top),
+                pos2(MARGIN + FULL_WIDTH - 20.0, top),
+            ],
+            Stroke::new(1.0_f32, secondary.gamma_multiply(0.23)),
         );
 
-        painter.rect_stroke(
-            panel,
-            CornerRadius::same(radius),
-            Stroke::new(
-                1.0_f32,
-                Color32::from_white_alpha((40.0 * panel_opacity) as u8),
-            ),
-            StrokeKind::Inside,
+        painter.line_segment(
+            [pos2(split, top + 18.0), pos2(split, EXPANDED_HEIGHT - 32.0)],
+            Stroke::new(1.0_f32, secondary.gamma_multiply(0.23)),
         );
-
-        let heading_alpha = smoothstep(remap(progress, 0.08, 0.48));
-
-        let results_alpha = smoothstep(remap(progress, 0.25, 0.80));
-
-        let preview_alpha = smoothstep(remap(progress, 0.35, 0.90));
-
-        let split = panel.left() + TOTAL_WIDTH * 0.52;
-
-        if panel.height() > 45.0 {
-            painter.line_segment(
-                [
-                    Pos2::new(split, panel.top() + 20.0),
-                    Pos2::new(split, panel.bottom() - 20.0),
-                ],
-                Stroke::new(
-                    1.0_f32,
-                    Color32::from_white_alpha((25.0 * heading_alpha) as u8),
-                ),
-            );
-        }
 
         painter.text(
-            Pos2::new(
-                panel.left() + 24.0,
-                panel.top() + 24.0 + 6.0 * (1.0 - heading_alpha),
-            ),
+            pos2(MARGIN + 24.0, top + 26.0),
             Align2::LEFT_CENTER,
             "Search Results",
-            FontId::proportional(15.0),
-            MUTED_TEXT.gamma_multiply(heading_alpha),
+            FontId::proportional(14.0),
+            secondary,
         );
 
-        let full_center_y = panel_top + full_height / 2.0;
+        let center_y = (top + EXPANDED_HEIGHT - 24.0) / 2.0 + 8.0 * (1.0 - alpha);
 
-        let left_center = Pos2::new(
-            (panel.left() + split) / 2.0,
-            full_center_y + 12.0 * (1.0 - results_alpha),
-        );
+        let left_center = pos2((MARGIN + split) / 2.0, center_y);
 
-        let right_center = Pos2::new(
-            (split + panel.right()) / 2.0,
-            full_center_y + 12.0 * (1.0 - preview_alpha),
-        );
-
-        let message = if self.state.query.trim().is_empty() {
-            "Start typing to search"
-        } else {
-            "Search engine coming soon"
-        };
+        let right_center = pos2((split + MARGIN + FULL_WIDTH) / 2.0, center_y);
 
         painter.text(
             left_center,
             Align2::CENTER_CENTER,
-            message,
-            FontId::proportional(17.0),
-            RESULTS_TEXT.gamma_multiply(results_alpha),
+            "Search engine coming soon",
+            FontId::proportional(16.0),
+            primary,
         );
 
-        Self::draw_search_icon(
+        Self::paint_icon(
             &painter,
-            right_center - vec2(0.0, 24.0),
-            MUTED_TEXT.gamma_multiply(preview_alpha),
+            right_center - vec2(0.0, 26.0),
+            SearchCategory::All,
+            secondary,
+            1.15,
         );
 
         painter.text(
-            right_center + vec2(0.0, 16.0),
+            right_center + vec2(0.0, 14.0),
             Align2::CENTER_CENTER,
             "No item selected",
-            FontId::proportional(17.0),
-            RESULTS_TEXT.gamma_multiply(preview_alpha),
+            FontId::proportional(16.0),
+            primary,
         );
 
         painter.text(
-            right_center + vec2(0.0, 40.0),
+            right_center + vec2(0.0, 39.0),
             Align2::CENTER_CENTER,
             "Preview will appear here",
-            FontId::proportional(13.0),
-            MUTED_TEXT.gamma_multiply(preview_alpha),
+            FontId::proportional(12.0),
+            secondary,
         );
     }
 
-    fn update_position(&mut self, ctx: &egui::Context) {
-        if self.positioned_once {
-            return;
-        }
+    fn update_morph(&mut self, ctx: &egui::Context) {
+        let pointer = ctx.input(|i| i.pointer.hover_pos());
 
-        let monitor_size = ctx.input(|i| i.viewport().monitor_size);
+        let reveal_zone = Rect::from_min_max(pos2(480.0, 0.0), pos2(WIDTH, COLLAPSED_HEIGHT));
 
-        if let Some(size) = monitor_size {
-            let x = ((size.x - WIDTH) / 2.0).max(0.0);
+        let pointer_near_buttons = pointer.map(|p| reveal_zone.contains(p)).unwrap_or(false);
 
-            let y = ((size.y - EXPANDED_HEIGHT) / 2.0).max(0.0);
+        let keep_visible = pointer_near_buttons
+            || (self.morph.progress() > 0.01
+                && pointer
+                    .map(|p| p.x > 475.0 && p.y < COLLAPSED_HEIGHT)
+                    .unwrap_or(false));
 
-            ctx.send_viewport_cmd(egui::ViewportCommand::OuterPosition(Pos2::new(x, y)));
+        let show_buttons = keep_visible && !self.wants_expanded() && !self.closing;
 
-            self.positioned_once = true;
-        }
-    }
+        self.morph.set_target(if show_buttons { 1.0 } else { 0.0 });
 
-    fn update_window(&mut self, ctx: &egui::Context, available_height: f32) {
-        let should_expand = self.wants_expanded() && !self.closing;
-
-        if should_expand && !self.native_expanded {
-            ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(vec2(
-                WIDTH,
-                EXPANDED_HEIGHT,
-            )));
-
-            self.native_expanded = true;
-        }
-
-        let window_ready = available_height >= EXPANDED_HEIGHT - 4.0;
-
-        if should_expand {
-            if window_ready {
-                self.expansion.set_target(1.0);
-            }
-
-            if !window_ready {
-                ctx.request_repaint();
-            }
-        } else {
-            self.expansion.set_target(0.0);
-        }
-
-        let frequency = if should_expand {
-            EXPAND_SPRING
-        } else {
-            COLLAPSE_SPRING
-        };
-
-        self.expansion.update(self.delta_time, frequency);
-
-        if !should_expand
-            && self.native_expanded
-            && self.expansion.progress() <= 0.001
-            && !self.expansion.is_active()
-        {
-            ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(vec2(
-                WIDTH,
-                COLLAPSED_HEIGHT,
-            )));
-
-            self.native_expanded = false;
-        }
-    }
-
-    fn start_closing(&mut self) {
-        if self.closing {
-            return;
-        }
-
-        self.closing = true;
-
-        self.visibility.set_target(0.0);
-        self.expansion.set_target(0.0);
-    }
-
-    fn animations_active(&self) -> bool {
-        self.visibility.is_active()
-            || self.expansion.is_active()
-            || self.buttons.iter().any(ButtonMotion::is_active)
+        self.morph
+            .update(self.dt, if show_buttons { 15.0 } else { 20.0 });
     }
 }
 
@@ -717,58 +725,70 @@ impl eframe::App for LucentUI {
         [0.0, 0.0, 0.0, 0.0]
     }
 
-    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+    fn update(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
+        self.initialize_blur(frame);
+
+        if self.first_frame {
+            ctx.set_zoom_factor(1.0);
+
+            ctx.set_visuals(if self.palette.dark {
+                egui::Visuals::dark()
+            } else {
+                egui::Visuals::light()
+            });
+
+            self.last_frame = Instant::now();
+        }
+
         let now = Instant::now();
 
-        self.delta_time = now.duration_since(self.last_frame).as_secs_f32().min(0.05);
+        self.dt = now.duration_since(self.last_frame).as_secs_f32().min(0.05);
 
         self.last_frame = now;
 
         if self.first_frame {
-            self.delta_time = 0.0;
             self.visibility.set_target(1.0);
         }
 
         self.update_position(ctx);
 
         if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
-            self.start_closing();
+            self.closing = true;
+            self.visibility.set_target(0.0);
         }
 
-        let frequency = if self.closing {
-            CLOSE_SPRING
-        } else {
-            OPEN_SPRING
-        };
+        self.visibility
+            .update(self.dt, if self.closing { 32.0 } else { 25.0 });
 
-        self.visibility.update(self.delta_time, frequency);
+        if self.closing && !self.visibility.active() {
+            if let Some(blur) = &mut self.blur {
+                blur.update(&[]);
+            }
 
-        if self.closing && self.visibility.progress() <= 0.001 && !self.visibility.is_active() {
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
 
             return;
         }
 
-        let available_height = ctx.input(|i| i.viewport_rect().height());
-
-        self.update_window(ctx, available_height);
+        self.update_window(ctx);
+        self.update_morph(ctx);
 
         egui::CentralPanel::default()
             .frame(egui::Frame::NONE.fill(Color32::TRANSPARENT))
             .show(ctx, |ui| {
                 ui.set_opacity(self.visibility.progress());
 
-                let bounds = ui.max_rect();
-
-                self.draw_header(ui, bounds);
-                self.draw_results(ui, bounds);
+                self.draw_surface(ui);
+                self.draw_header(ui);
+                self.draw_results(ui);
             });
 
-        if self.animations_active() {
-            ctx.request_repaint();
-        }
-
-        if self.wants_expanded() != self.native_expanded && !self.closing {
+        if self.visibility.active()
+            || self.expansion.active()
+            || self.morph.active()
+            || self.hover.iter().any(Spring::active)
+            || (self.wants_expanded() != self.native_expanded && !self.closing)
+        {
             ctx.request_repaint();
         }
     }
@@ -796,11 +816,7 @@ pub fn run() -> Result<(), String> {
     eframe::run_native(
         "Lucent",
         options,
-        Box::new(|cc| {
-            cc.egui_ctx.set_visuals(egui::Visuals::dark());
-
-            Ok(Box::new(LucentUI::new()))
-        }),
+        Box::new(|_| Ok(Box::new(LucentUI::new()))),
     )
     .map_err(|error| error.to_string())
 }

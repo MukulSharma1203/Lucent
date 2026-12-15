@@ -12,3 +12,11 @@ eframe = { version = "0.33", default-features = false, features = [
     "wayland",
     "x11"
 ] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+raw-window-handle = "0.6"
+wayland-client = { version = "0.31.15", features = ["system"] }
+wayland-protocols = { version = "0.32.13", features = [
+    "client",
+    "staging"
+] }
