@@ -1,161 +1,404 @@
-# Lucent
-
 <p align="center">
-  <img src="assets/lucent.svg" width="128" alt="Lucent">
+  <img src="assets/lucent.svg" width="140" alt="Lucent">
 </p>
 
-**A fast, lightweight and beautifully animated Spotlight-inspired launcher for Linux, built with Rust.**
+<h1 align="center">Lucent</h1>
 
-Lucent brings application launching, file search, system controls, clipboard history and productivity tools together in a single elegant search interface.
+<p align="center">
+  <strong>Search beautifully. Work effortlessly.</strong>
+</p>
+
+<p align="center">
+  A lightweight, fluid and Spotlight-inspired launcher for Linux, built with Rust.
+</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/Language-Rust-orange" alt="Rust">
+  <img src="https://img.shields.io/badge/Platform-Linux-blue" alt="Linux">
+  <img src="https://img.shields.io/badge/License-MIT-green" alt="MIT">
+  <img src="https://img.shields.io/badge/Release-v0.1.0-purple" alt="Version">
+</p>
+
+---
+
+## About
+
+Lucent is a modern application launcher designed to bring a fluid, intuitive and visually refined search experience to Linux.
+
+Inspired by macOS Spotlight, Lucent combines application launching, file search, clipboard management, system controls and productivity tools into one seamless interface.
+
+Built with Rust and GPU-accelerated rendering, Lucent is designed to stay out of your way while consuming minimal system resources.
 
 ## Features
 
-### Search
+### Search and Navigation
+
 - Fast fuzzy application search
 - Intelligent search ranking
 - File and folder search
 - Browser bookmarks and history
+- Usage-based search ranking
 - Natural language commands
-- Search history and usage-based recommendations
-
-### Interface
-- Fluid liquid-style animations
-- Morphing search bar and category buttons
-- GPU-accelerated rendering
-- Native GNOME background blur on supported systems
-- Light and dark themes
-- Wallpaper-aware colour adaptation
 - Keyboard-first navigation
 
+### Design and Animations
+
+- Fluid liquid-style animations
+- Seamlessly merging category buttons
+- Smooth search panel expansion
+- Native background blur on supported GNOME environments
+- Automatic light and dark appearance
+- Wallpaper-aware colour adaptation
+- GPU-accelerated rendering
+
 ### Productivity
-- Calculator and conversions
-- File previews
-- Clipboard history
+
+- Built-in calculator
+- Unit conversions
+- Clipboard history and pinned entries
+- Image, video and document previews
 - Website shortcuts
 - Custom workflows
-- Configurable plugins
+- Declarative plugins
 - Terminal command execution
 
-### System controls
-- Volume and brightness
+### System Controls
+
+- Volume and mute controls
+- Screen brightness
 - Wi-Fi and Bluetooth
 - Power profiles
 - System settings
-- Lock, suspend, restart and shutdown
+- Screen locking
+- Suspend, restart, logout and shutdown
+
+### Personalisation
+
+- Dedicated settings application
+- Customisable appearance
+- Configurable search providers
+- Workflow editor
+- Plugin management
+- Clipboard privacy controls
 
 ## Performance
 
-Observed during development on Fedora:
+Lucent uses a lightweight background daemon and launches its graphical interface only when required.
 
-| State | Memory usage |
+| Metric | Observed Usage |
 |---|---:|
-| Background daemon | ~900 KB |
-| Active interface | ~70 MB |
+| Idle RAM | ~900 KB |
+| Active RAM | ~70 MB |
+| Active CPU | ~2% |
+| RPM package | ~6.2 MB |
+| DEB package | ~6.1 MB |
 
-Actual performance depends on hardware, desktop environment and workload.
-
-Lucent runs its graphical interface only when needed, keeping background resource consumption low.
+Measurements were recorded on the Fedora development system. Actual resource usage may vary depending on hardware, display resolution and workload.
 
 ## Installation
 
-Distribution packages are planned for:
+Lucent is available as native RPM and DEB packages. A source-based installer is also provided for supported Linux distributions.
 
-- Fedora — RPM
-- Debian and Ubuntu — DEB
-- Arch Linux — PKGBUILD
-- Portable Linux archive
+Download the latest packages from the repository's **Releases** section.
 
-## Building from source
-
-Install a recent Rust toolchain, Cargo, GLib, GDK Pixbuf, Wayland and the required OpenGL development libraries.
+### Fedora
 
 ```bash
-cargo build --release --workspace
+sudo dnf install ./lucent-0.1.0-2.fc45.x86_64.rpm
 ```
 
-Install the binaries:
+Complete the desktop integration:
 
 ```bash
-install -Dm755 target/release/lucent ~/.local/bin/lucent
-install -Dm755 target/release/lucent-settings ~/.local/bin/lucent-settings
-install -Dm755 target/release/lucent-clipboard-helper ~/.local/bin/lucent-clipboard-helper
+lucent-setup
 ```
 
-Install and enable the background service:
+### Ubuntu
 
 ```bash
-install -Dm644 packaging/linux/lucent.service ~/.config/systemd/user/lucent.service
-
-systemctl --user daemon-reload
-systemctl --user enable --now lucent
+sudo apt install ./lucent_0.1.0_amd64.deb
 ```
 
-## Usage
+Complete the desktop integration:
 
-Assign a custom keyboard shortcut, such as Alt + Space, to:
+```bash
+lucent-setup
+```
+
+The DEB package is built against Ubuntu 24.04. Compatibility with other Ubuntu and Debian versions may vary.
+
+### Arch Linux
+
+Clone this repository and enter the Lucent directory.
+
+Run:
+
+```bash
+chmod +x install.sh
+./install.sh
+```
+
+A separate Arch binary package is not required.
+
+### Install from Source
+
+The source installer supports Fedora, Ubuntu, Debian and Arch Linux.
+
+After cloning this repository, run:
+
+```bash
+chmod +x install.sh
+./install.sh
+```
+
+The installer handles:
+
+- Required build dependencies
+- Rust compilation
+- Application binaries
+- Desktop entries
+- Application icons
+- Systemd user service
+- GNOME extensions
+
+A recent Rust toolchain and a systemd-based Linux environment are required.
+
+## Getting Started
+
+### Keyboard Shortcut
+
+Assign your preferred keyboard shortcut, such as **Alt + Space**, to the following command:
 
 ```bash
 lucent toggle
 ```
 
-Open Lucent Settings:
+For source installations, use the full executable path if necessary:
+
+```bash
+~/.local/bin/lucent toggle
+```
+
+On GNOME, navigate to:
+
+**Settings → Keyboard → View and Customize Shortcuts → Custom Shortcuts**
+
+Create a new shortcut named Lucent and assign your preferred key combination.
+
+### Settings
+
+Open Lucent Settings from your application menu or run:
 
 ```bash
 lucent-settings
 ```
 
-### Example searches
+### Background Service
 
-| Query | Action |
+Start Lucent automatically:
+
+```bash
+systemctl --user enable --now lucent
+```
+
+Restart the service:
+
+```bash
+systemctl --user restart lucent
+```
+
+Check its status:
+
+```bash
+systemctl --user status lucent
+```
+
+## Example Searches
+
+| Search Query | Result |
 |---|---|
-| Firefox | Launch Firefox |
-| 25 * 48 | Calculate an expression |
-| volume 50 | Set volume |
-| brightness 80 | Set brightness |
-| bookmarks | Search browser bookmarks |
-| history | Search browser history |
-| workflows | Show custom workflows |
-| > ls | Run a terminal command after confirmation |
+| `Firefox` | Launch Firefox |
+| `25 * 48` | Calculate an expression |
+| `volume 50` | Set volume to 50% |
+| `brightness 80` | Set brightness to 80% |
+| `mute` | Mute system audio |
+| `wifi off` | Disable Wi-Fi after confirmation |
+| `bookmarks` | Search browser bookmarks |
+| `history` | Search browser history |
+| `workflows` | Display custom workflows |
+| `> ls` | Execute a terminal command after confirmation |
 
-## Desktop compatibility
+## Desktop Compatibility
 
-Lucent is designed for Linux.
+Lucent is developed exclusively for Linux.
 
-GNOME is the primary development and testing environment. Integration with KDE Plasma, Cinnamon, Xfce, MATE, Hyprland and Sway is included where supported, but compatibility may vary.
+| Desktop Environment | Integration |
+|---|---|
+| GNOME | Primary development environment |
+| KDE Plasma | Platform integration included |
+| Cinnamon | Platform integration included |
+| Xfce | Platform integration included |
+| MATE | Platform integration included |
+| Hyprland | Platform integration included |
+| Sway | Platform integration included |
 
-Native blur and clipboard history depend on desktop environment capabilities. GNOME extensions are provided in the extensions directory.
+GNOME provides the most complete integration.
 
-## Privacy and security
+Native background blur, clipboard history, window positioning and system controls depend on desktop environment capabilities.
 
-Lucent is designed around local processing.
+Non-GNOME environments have not been extensively tested.
 
-- No cloud account required
+## Optional Dependencies
+
+Certain features require additional system utilities.
+
+| Dependency | Purpose |
+|---|---|
+| WirePlumber | Audio controls |
+| brightnessctl | Brightness controls |
+| NetworkManager | Wi-Fi controls |
+| BlueZ | Bluetooth controls |
+| SQLite | Browser history |
+| FFmpeg | Video previews |
+| Poppler | PDF previews |
+| ImageMagick | Wallpaper colour extraction |
+
+## Privacy and Security
+
+Lucent is designed around local processing and user control.
+
+- No account required
+- No built-in telemetry
 - Local search and configuration
-- Confirmation for terminal commands and destructive system actions
+- Confirmation for destructive system actions
+- Confirmation for terminal commands
+- Validation of imported workflows
+- Declarative plugin architecture
 - Configurable clipboard history
-- Declarative plugins
 
-Browser history and clipboard history may contain sensitive information. Enable these features according to your privacy preferences.
+Browser and clipboard history may contain sensitive information. These features should be configured according to your privacy preferences.
 
-## Architecture
+## Uninstallation
 
-Lucent is organised as a Rust workspace:
+### Fedora
+
+```bash
+lucent-remove-user
+sudo dnf remove lucent
+```
+
+### Ubuntu / Debian
+
+```bash
+lucent-remove-user
+sudo apt remove lucent
+```
+
+### Source Installation / Arch Linux
+
+From the cloned repository:
+
+```bash
+./uninstall.sh
+```
+
+Uninstallation preserves personal preferences, workflows and history.
+
+Remove any manually configured keyboard shortcuts through your desktop settings.
+
+## Building from Source
+
+To compile Lucent manually after installing the required dependencies:
+
+```bash
+cargo build --locked --release --workspace
+```
+
+Run workspace tests:
+
+```bash
+cargo test --workspace
+```
+
+Check code quality:
+
+```bash
+cargo clippy --workspace --all-targets --all-features -- -D warnings
+```
+
+Audit dependencies:
+
+```bash
+cargo audit
+```
+
+## Project Architecture
+
+```text
+Lucent/
+├── assets/
+├── crates/
+│   ├── lucent/
+│   ├── lucent-core/
+│   ├── lucent-platform/
+│   └── lucent-ui/
+├── examples/
+├── extensions/
+│   ├── gnome/
+│   └── clipboard/
+├── packaging/
+│   ├── linux/
+│   ├── rpm/
+│   └── deb/
+├── scripts/
+├── install.sh
+├── uninstall.sh
+├── Cargo.toml
+├── Cargo.lock
+├── LICENSE
+└── README.md
+```
 
 | Crate | Responsibility |
 |---|---|
-| lucent | Application lifecycle and daemon |
-| lucent-core | Search, configuration, workflows and calculations |
+| lucent | Application lifecycle and background daemon |
+| lucent-core | Search, calculations, workflows and configuration |
 | lucent-platform | Linux system integration |
-| lucent-ui | Rendering, animations and settings |
+| lucent-ui | Interface, animations, rendering and settings |
 
-Built using Rust, egui, eframe, OpenGL, Wayland and systemd.
+## Built With
 
-## Project status
+- Rust
+- egui
+- eframe
+- OpenGL
+- Wayland
+- GLib
+- systemd
 
-Lucent is under active development.
+## Contributing
 
-Contributions, bug reports and suggestions are welcome.
+Contributions, suggestions, feature requests and bug reports are welcome.
+
+When reporting an issue, please include:
+
+- Linux distribution and version
+- Desktop environment
+- Wayland or X11 session
+- Lucent version
+- Steps to reproduce the issue
+- Relevant logs or screenshots
+
+## License
+
+Lucent is released under the MIT License.
+
+See [LICENSE](LICENSE) for more information.
 
 ---
 
-Made for Linux. Inspired by simplicity.
+<p align="center">
+  <strong>Lucent</strong><br>
+  Made for Linux. Inspired by simplicity.<br><br>
+  Developed by Mukul Sharma.
+</p>
