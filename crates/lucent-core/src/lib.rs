@@ -1,4 +1,6 @@
+pub mod calculator;
 pub mod history;
+pub mod quick;
 pub mod search;
 
 pub const APP_NAME: &str = "Lucent";

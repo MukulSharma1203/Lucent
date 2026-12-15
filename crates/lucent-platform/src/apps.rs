@@ -263,13 +263,27 @@ fn scan_windows_directory(
 
 #[cfg(target_os = "linux")]
 pub fn launch(app: &Application) -> Result<(), String> {
-    use gio::prelude::*;
+    let output = std::process::Command::new("systemd-run")
+        .args([
+            "--user",
+            "--collect",
+            "--quiet",
+            "--service-type=exec",
+            "--property=ExitType=cgroup",
+            "--slice=app.slice",
+            "--expand-environment=no",
+            "--",
+            "/usr/bin/gtk-launch",
+        ])
+        .arg(&app.launch_id)
+        .output()
+        .map_err(|error| error.to_string())?;
 
-    let info = gio::DesktopAppInfo::new(&app.launch_id)
-        .ok_or_else(|| "Application is no longer installed".to_string())?;
-
-    info.launch(&[], None::<&gio::AppLaunchContext>)
-        .map_err(|error| error.to_string())
+    if output.status.success() {
+        Ok(())
+    } else {
+        Err(String::from_utf8_lossy(&output.stderr).trim().to_string())
+    }
 }
 
 #[cfg(target_os = "windows")]

@@ -1,4 +1,7 @@
+pub mod actions;
 pub mod apps;
+pub mod files;
+pub mod preview;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Platform {

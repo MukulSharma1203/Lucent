@@ -1,4 +1,4 @@
-use crate::SearchCategory;
+use crate::{SearchCategory, history::UsageHistory};
 
 use nucleo_matcher::{
     Config, Matcher, Utf32Str,
@@ -39,31 +39,51 @@ impl SearchEngine {
         Self::default()
     }
 
+    fn fuzzy_score(&mut self, pattern: &Pattern, text: &str) -> Option<u32> {
+        pattern
+            .score(Utf32Str::new(text, &mut self.buffer), &mut self.matcher)
+            .map(|score| score as u32)
+    }
+
     pub fn search(
         &mut self,
         items: &[SearchItem],
         query: &str,
         category: SearchCategory,
-        history: &crate::history::UsageHistory,
+        history: &UsageHistory,
         limit: usize,
     ) -> Vec<SearchResult> {
+        if limit == 0 {
+            return Vec::new();
+        }
+
         let query = query.trim().to_lowercase();
+
+        let query_length = query.chars().count();
+
+        let query_chars: Vec<char> = query.chars().collect();
 
         let pattern = Pattern::parse(&query, CaseMatching::Ignore, Normalization::Smart);
 
         let mut results = Vec::new();
 
+        let mut distance_buffer = DistanceBuffer::default();
+
         for (index, item) in items.iter().enumerate() {
-            if category != SearchCategory::All && category != item.category {
+            if category == SearchCategory::All {
+                if item.category == SearchCategory::Files
+                    || item.category == SearchCategory::Clipboard
+                {
+                    continue;
+                }
+            } else if category != item.category {
                 continue;
             }
-
-            let usage = history.score(&item.id);
 
             if query.is_empty() {
                 results.push(SearchResult {
                     index,
-                    score: usage,
+                    score: history.score(&item.id),
                 });
 
                 continue;
@@ -71,138 +91,245 @@ impl SearchEngine {
 
             let title = item.title.to_lowercase();
 
-            let mut score = 0_u32;
-
-            if title == query {
-                score = 2000;
+            let mut score = if title == query {
+                2400
             } else if title.starts_with(&query) {
-                score = 1500;
+                1800
             } else if title.contains(&query) {
-                score = 1100;
-            }
-
-            if let Some(value) = pattern.score(
-                Utf32Str::new(&item.title, &mut self.buffer),
-                &mut self.matcher,
-            ) {
-                score = score.max(600 + (value as u32).min(350));
-            }
+                1400
+            } else {
+                0
+            };
 
             if score == 0 {
-                let keywords = format!("{} {}", item.keywords, item.description,);
-
-                if let Some(value) = pattern.score(
-                    Utf32Str::new(&keywords, &mut self.buffer),
-                    &mut self.matcher,
-                ) {
-                    score = 250 + (value as u32).min(250);
+                if let Some(value) = self.fuzzy_score(&pattern, &item.title) {
+                    score = 800 + value.min(350);
                 }
             }
 
-            if query.chars().count() >= 3 {
-                for word in title.split_whitespace() {
-                    let distance = edit_distance(&query, word);
+            if score == 0 && (3..=48).contains(&query_length) && !query.contains(' ') {
+                let allowed = if query_length >= 6 { 2 } else { 1 };
 
-                    let allowed = if query.chars().count() >= 6 { 2 } else { 1 };
+                for word in title.split(|character: char| !character.is_alphanumeric()) {
+                    if word.is_empty() {
+                        continue;
+                    }
+
+                    let length = word.chars().count();
+
+                    if length.abs_diff(query_length) > allowed {
+                        continue;
+                    }
+
+                    let distance = distance_buffer.distance(&query_chars, word);
 
                     if distance <= allowed {
-                        score = score.max(550 - distance as u32 * 100);
+                        score = score.max(700 - distance as u32 * 100);
                     }
                 }
             }
 
+            if score == 0 {
+                let keywords = item.keywords.to_lowercase();
+
+                if keywords.contains(&query) {
+                    score = 400;
+                } else if query_length >= 3 {
+                    if let Some(value) = self.fuzzy_score(&pattern, &item.keywords) {
+                        score = 200 + value.min(180);
+                    }
+                }
+            }
+
+            if score == 0 && !item.description.is_empty() {
+                let description = item.description.to_lowercase();
+
+                if description.contains(&query) {
+                    score = 300;
+                }
+            }
+
             if score > 0 {
+                let category_bonus = if category == SearchCategory::All
+                    && item.category == SearchCategory::Applications
+                {
+                    80
+                } else {
+                    0
+                };
+
                 results.push(SearchResult {
                     index,
-                    score: score + usage.min(100),
+                    score: score + category_bonus + history.score(&item.id).min(100),
                 });
             }
         }
 
-        results.sort_unstable_by(|a, b| {
-            b.score.cmp(&a.score).then_with(|| {
-                items[a.index]
-                    .title
-                    .to_lowercase()
-                    .cmp(&items[b.index].title.to_lowercase())
-            })
-        });
+        let compare = |a: &SearchResult, b: &SearchResult| {
+            b.score
+                .cmp(&a.score)
+                .then_with(|| items[a.index].title.cmp(&items[b.index].title))
+                .then_with(|| a.index.cmp(&b.index))
+        };
 
-        results.truncate(limit);
+        if results.len() > limit {
+            results.select_nth_unstable_by(limit, compare);
+
+            results.truncate(limit);
+        }
+
+        results.sort_unstable_by(compare);
+
         results
     }
 }
 
-fn edit_distance(a: &str, b: &str) -> usize {
-    let a: Vec<char> = a.chars().collect();
-    let b: Vec<char> = b.chars().collect();
+#[derive(Default)]
+struct DistanceBuffer {
+    word: Vec<char>,
+    older: Vec<usize>,
+    previous: Vec<usize>,
+    current: Vec<usize>,
+}
 
-    let mut previous: Vec<usize> = (0..=b.len()).collect();
+impl DistanceBuffer {
+    fn distance(&mut self, query: &[char], word: &str) -> usize {
+        self.word.clear();
+        self.word.extend(word.chars());
 
-    let mut current = vec![0; b.len() + 1];
-    let mut older = previous.clone();
+        let length = self.word.len();
 
-    for i in 1..=a.len() {
-        current[0] = i;
+        self.previous.clear();
+        self.previous.extend(0..=length);
 
-        for j in 1..=b.len() {
-            let cost = usize::from(a[i - 1] != b[j - 1]);
+        self.current.resize(length + 1, 0);
+        self.older.resize(length + 1, 0);
 
-            current[j] = (previous[j] + 1)
-                .min(current[j - 1] + 1)
-                .min(previous[j - 1] + cost);
+        for i in 1..=query.len() {
+            self.current[0] = i;
 
-            if i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1] {
-                current[j] = current[j].min(older[j - 2] + 1);
+            for j in 1..=length {
+                let cost = usize::from(query[i - 1] != self.word[j - 1]);
+
+                self.current[j] = (self.previous[j] + 1)
+                    .min(self.current[j - 1] + 1)
+                    .min(self.previous[j - 1] + cost);
+
+                if i > 1
+                    && j > 1
+                    && query[i - 1] == self.word[j - 2]
+                    && query[i - 2] == self.word[j - 1]
+                {
+                    self.current[j] = self.current[j].min(self.older[j - 2] + 1);
+                }
             }
+
+            std::mem::swap(&mut self.older, &mut self.previous);
+
+            std::mem::swap(&mut self.previous, &mut self.current);
         }
 
-        std::mem::swap(&mut older, &mut previous);
-        std::mem::swap(&mut previous, &mut current);
+        self.previous[length]
     }
-
-    previous[b.len()]
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    #[test]
-    fn handles_transposed_characters() {
-        assert_eq!(edit_distance("firfeox", "firefox"), 1,);
-    }
-
-    #[test]
-    fn handles_missing_characters() {
-        assert_eq!(edit_distance("firefx", "firefox"), 1,);
+    fn item(title: &str, category: SearchCategory) -> SearchItem {
+        SearchItem {
+            id: title.into(),
+            title: title.into(),
+            description: String::new(),
+            keywords: String::new(),
+            category,
+        }
     }
 
     #[test]
     fn exact_match_ranks_first() {
-        let mut engine = SearchEngine::new();
-
         let items = vec![
-            SearchItem {
-                id: "other".into(),
-                title: "Firefox Developer Edition".into(),
-                description: String::new(),
-                keywords: String::new(),
-                category: SearchCategory::Applications,
-            },
-            SearchItem {
-                id: "firefox".into(),
-                title: "Firefox".into(),
-                description: String::new(),
-                keywords: String::new(),
-                category: SearchCategory::Applications,
-            },
+            item("Firefox Developer Edition", SearchCategory::Applications),
+            item("Firefox", SearchCategory::Applications),
         ];
 
-        let history = crate::history::UsageHistory::default();
+        let mut engine = SearchEngine::new();
 
-        let results = engine.search(&items, "firefox", SearchCategory::All, &history, 10);
+        let results = engine.search(
+            &items,
+            "firefox",
+            SearchCategory::All,
+            &UsageHistory::default(),
+            10,
+        );
 
         assert_eq!(results[0].index, 1);
+    }
+
+    #[test]
+    fn category_filtering() {
+        let items = vec![
+            item("Firefox", SearchCategory::Applications),
+            item("Firefox Notes.txt", SearchCategory::Files),
+        ];
+
+        let mut engine = SearchEngine::new();
+
+        let results = engine.search(
+            &items,
+            "firefox",
+            SearchCategory::Files,
+            &UsageHistory::default(),
+            10,
+        );
+
+        assert_eq!(results.len(), 1);
+        assert_eq!(results[0].index, 1);
+    }
+
+    #[test]
+    fn filename_typo_matching() {
+        let items = vec![item("report.pdf", SearchCategory::Files)];
+
+        let mut engine = SearchEngine::new();
+
+        let results = engine.search(
+            &items,
+            "reprot",
+            SearchCategory::Files,
+            &UsageHistory::default(),
+            10,
+        );
+
+        assert_eq!(results.len(), 1);
+    }
+
+    #[test]
+    fn transposition_distance() {
+        let mut buffer = DistanceBuffer::default();
+
+        let query: Vec<char> = "firfeox".chars().collect();
+
+        assert_eq!(buffer.distance(&query, "firefox"), 1,);
+    }
+
+    #[test]
+    fn result_limit() {
+        let items: Vec<SearchItem> = (0..200)
+            .map(|index| item(&format!("Document {index}"), SearchCategory::Files))
+            .collect();
+
+        let mut engine = SearchEngine::new();
+
+        let results = engine.search(
+            &items,
+            "document",
+            SearchCategory::Files,
+            &UsageHistory::default(),
+            10,
+        );
+
+        assert_eq!(results.len(), 10);
     }
 }

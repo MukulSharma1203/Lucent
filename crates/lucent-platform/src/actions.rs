@@ -1,0 +1,350 @@
+use lucent_core::quick::{QuickKind, SystemAction};
+
+use std::process::{Command, Stdio};
+
+fn spawn(mut command: Command) -> Result<(), String> {
+    let mut child = command
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|error| error.to_string())?;
+
+    std::thread::spawn(move || {
+        let _ = child.wait();
+    });
+
+    Ok(())
+}
+
+fn run(program: &str, arguments: &[&str]) -> Result<(), String> {
+    let mut command = Command::new(program);
+
+    command.args(arguments);
+
+    spawn(command)
+}
+
+#[cfg(target_os = "linux")]
+fn lock_screen() -> Result<(), String> {
+    let desktop = std::env::var("XDG_CURRENT_DESKTOP")
+        .unwrap_or_default()
+        .to_lowercase();
+
+    if desktop.contains("gnome") {
+        return run(
+            "gdbus",
+            &[
+                "call",
+                "--session",
+                "--dest",
+                "org.gnome.ScreenSaver",
+                "--object-path",
+                "/org/gnome/ScreenSaver",
+                "--method",
+                "org.gnome.ScreenSaver.Lock",
+            ],
+        );
+    }
+
+    if let Ok(session) = std::env::var("XDG_SESSION_ID") {
+        return run("loginctl", &["lock-session", &session]);
+    }
+
+    run(
+        "gdbus",
+        &[
+            "call",
+            "--session",
+            "--dest",
+            "org.freedesktop.ScreenSaver",
+            "--object-path",
+            "/ScreenSaver",
+            "--method",
+            "org.freedesktop.ScreenSaver.Lock",
+        ],
+    )
+}
+
+#[cfg(target_os = "linux")]
+fn open_settings(action: SystemAction) -> Result<(), String> {
+    let panel = match action {
+        SystemAction::Wifi => "wifi",
+        SystemAction::Bluetooth => "bluetooth",
+        SystemAction::Display => "display",
+        SystemAction::Sound => "sound",
+        SystemAction::Power => "power",
+        _ => "",
+    };
+
+    let desktop = std::env::var("XDG_CURRENT_DESKTOP")
+        .unwrap_or_default()
+        .to_lowercase();
+
+    if desktop.contains("kde") {
+        return run("systemsettings", &[]);
+    }
+
+    if panel.is_empty() {
+        run("gnome-control-center", &[])
+    } else {
+        run("gnome-control-center", &[panel])
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn open_terminal(input: Option<&str>) -> Result<(), String> {
+    let terminals = [
+        ("ptyxis", &["--new-window", "--"][..]),
+        ("gnome-terminal", &["--"][..]),
+        ("kgx", &["--"][..]),
+        ("konsole", &["-e"][..]),
+        ("xterm", &["-e"][..]),
+    ];
+
+    let mut last_error = "No supported terminal is installed".to_string();
+
+    for (program, arguments) in terminals {
+        let mut command = Command::new(program);
+
+        if let Some(home) = std::env::var_os("HOME") {
+            command.current_dir(home);
+        }
+
+        if let Some(input) = input {
+            command.args(arguments);
+
+            command.args([
+                "sh",
+                "-c",
+                r#"sh -c "$1"; result=$?; printf '\n[Exit status: %s]\n' "$result"; exec "${SHELL:-/bin/sh}""#,
+                "lucent",
+                input,
+            ]);
+        } else if program == "ptyxis" {
+            command.arg("--new-window");
+        }
+
+        match spawn(command) {
+            Ok(()) => return Ok(()),
+            Err(error) => last_error = error,
+        }
+    }
+
+    Err(last_error)
+}
+
+#[cfg(target_os = "linux")]
+fn open_website(address: &str) -> Result<(), String> {
+    gio::AppInfo::launch_default_for_uri(address, None::<&gio::AppLaunchContext>)
+        .map_err(|error| error.to_string())
+}
+
+#[cfg(target_os = "linux")]
+fn system_action(action: SystemAction) -> Result<(), String> {
+    match action {
+        SystemAction::Lock => lock_screen(),
+
+        SystemAction::Sleep => run("systemctl", &["suspend"]),
+
+        SystemAction::Restart => run("systemctl", &["reboot"]),
+
+        SystemAction::Shutdown => run("systemctl", &["poweroff"]),
+
+        SystemAction::Logout => run("gnome-session-quit", &["--logout", "--no-prompt"]),
+
+        SystemAction::Terminal => open_terminal(None),
+
+        _ => open_settings(action),
+    }
+}
+
+#[cfg(target_os = "windows")]
+mod windows {
+    #[link(name = "shell32")]
+    unsafe extern "system" {
+        fn ShellExecuteW(
+            hwnd: isize,
+            operation: *const u16,
+            file: *const u16,
+            parameters: *const u16,
+            directory: *const u16,
+            show_command: i32,
+        ) -> isize;
+    }
+
+    #[link(name = "user32")]
+    unsafe extern "system" {
+        fn LockWorkStation() -> i32;
+    }
+
+    #[link(name = "PowrProf")]
+    unsafe extern "system" {
+        fn SetSuspendState(hibernate: u8, force: u8, disable_wake: u8) -> u8;
+    }
+
+    fn wide(value: &str) -> Vec<u16> {
+        value.encode_utf16().chain(std::iter::once(0)).collect()
+    }
+
+    pub fn open(address: &str) -> Result<(), String> {
+        let operation = wide("open");
+        let address = wide(address);
+
+        let result = unsafe {
+            ShellExecuteW(
+                0,
+                operation.as_ptr(),
+                address.as_ptr(),
+                std::ptr::null(),
+                std::ptr::null(),
+                1,
+            )
+        };
+
+        if result > 32 {
+            Ok(())
+        } else {
+            Err(format!("Windows launch error: {result}",))
+        }
+    }
+
+    pub fn lock() -> Result<(), String> {
+        if unsafe { LockWorkStation() } != 0 {
+            Ok(())
+        } else {
+            Err("Could not lock the workstation".into())
+        }
+    }
+
+    pub fn sleep() -> Result<(), String> {
+        if unsafe { SetSuspendState(0, 0, 0) } != 0 {
+            Ok(())
+        } else {
+            Err("Windows denied the sleep request".into())
+        }
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn open_terminal(input: Option<&str>) -> Result<(), String> {
+    use std::os::windows::process::CommandExt;
+
+    let mut command = Command::new("cmd.exe");
+
+    command.creation_flags(0x00000010);
+
+    command.arg("/D");
+
+    if let Some(home) = std::env::var_os("USERPROFILE") {
+        command.current_dir(home);
+    }
+
+    if let Some(input) = input {
+        command.arg("/K");
+        command.raw_arg(input);
+    }
+
+    let mut child = command.spawn().map_err(|error| error.to_string())?;
+
+    std::thread::spawn(move || {
+        let _ = child.wait();
+    });
+
+    Ok(())
+}
+
+#[cfg(target_os = "windows")]
+fn open_website(address: &str) -> Result<(), String> {
+    windows::open(address)
+}
+
+#[cfg(target_os = "windows")]
+fn system_action(action: SystemAction) -> Result<(), String> {
+    match action {
+        SystemAction::Lock => windows::lock(),
+
+        SystemAction::Sleep => windows::sleep(),
+
+        SystemAction::Restart => run("shutdown.exe", &["/r", "/t", "0"]),
+
+        SystemAction::Shutdown => run("shutdown.exe", &["/s", "/t", "0"]),
+
+        SystemAction::Terminal => open_terminal(None),
+
+        SystemAction::Logout => run("shutdown.exe", &["/l"]),
+
+        SystemAction::Settings => windows::open("ms-settings:"),
+
+        SystemAction::Wifi => windows::open("ms-settings:network-wifi"),
+
+        SystemAction::Bluetooth => windows::open("ms-settings:bluetooth"),
+
+        SystemAction::Display => windows::open("ms-settings:display"),
+
+        SystemAction::Sound => windows::open("ms-settings:sound"),
+
+        SystemAction::Power => windows::open("ms-settings:powersleep"),
+    }
+}
+
+pub fn execute(kind: &QuickKind, confirmed: bool) -> Result<(), String> {
+    if matches!(
+        kind,
+        QuickKind::Command(_)
+            | QuickKind::System(
+                SystemAction::Restart
+                    | SystemAction::Shutdown
+                    | SystemAction::Sleep
+                    | SystemAction::Logout
+            )
+    ) && !confirmed
+    {
+        return Err("Explicit confirmation required".into());
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
+    {
+        match kind {
+            QuickKind::Copy(_) => Err("Clipboard action must be handled by the UI".into()),
+
+            QuickKind::System(action) => system_action(*action),
+
+            QuickKind::Website(address) => {
+                if !address.starts_with("https://") && !address.starts_with("http://") {
+                    return Err("Unsupported URL scheme".into());
+                }
+
+                open_website(address)
+            }
+
+            QuickKind::Command(command) => open_terminal(Some(command)),
+        }
+    }
+
+    #[cfg(not(any(target_os = "linux", target_os = "windows")))]
+    {
+        let _ = kind;
+
+        Err("Unsupported platform".into())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn destructive_actions_require_confirmation() {
+        let result = execute(&QuickKind::System(SystemAction::Shutdown), false);
+
+        assert!(result.is_err());
+    }
+
+    #[test]
+    fn commands_require_confirmation() {
+        let result = execute(&QuickKind::Command("echo hello".into()), false);
+
+        assert!(result.is_err());
+    }
+}
