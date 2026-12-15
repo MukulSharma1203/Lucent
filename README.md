@@ -165,6 +165,8 @@ A recent Rust toolchain and a systemd-based Linux environment are required.
 
 ## Getting Started
 
+> **Important for GNOME users:** After installation, open the GNOME Extensions app or Extension Manager and enable both **Lucent Integration** and **Lucent Clipboard**. If the extensions do not appear, log out and log back in.
+
 ### Keyboard Shortcut
 
 Assign your preferred keyboard shortcut, such as **Alt + Space**, to the following command:
