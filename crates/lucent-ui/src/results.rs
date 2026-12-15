@@ -1,6 +1,11 @@
 #[path = "file_preview.rs"]
 mod file_preview;
 
+#[path = "clipboard_view.rs"]
+mod clipboard_view;
+
+use clipboard_view::ClipboardView;
+
 use eframe::egui::{
     self, Align2, Color32, CornerRadius, FontId, Id, Rect, Sense, TextureHandle, TextureOptions,
     pos2, vec2,
@@ -100,7 +105,7 @@ struct SearchResponse {
 pub struct Results {
     applications: Arc<Catalog>,
     files: Arc<Catalog>,
-
+    clipboard_view: ClipboardView,
     rows: Vec<Row>,
 
     history: UsageHistory,
@@ -143,7 +148,7 @@ impl Results {
     pub fn new() -> Self {
         Self {
             applications: Arc::new(Catalog::default()),
-
+            clipboard_view: ClipboardView::new(),
             files: Arc::new(Catalog::default()),
 
             rows: Vec::new(),
@@ -517,6 +522,15 @@ impl Results {
     }
 
     pub fn refresh(&mut self, state: &mut AppState) {
+        if state.category == SearchCategory::Clipboard {
+            if let Some(context) = self.context.clone() {
+                self.clipboard_view.refresh(&context, state);
+            }
+
+            return;
+        }
+
+        self.clipboard_view.leave();
         let category_changed = state.category != self.last_category;
 
         let query_changed = state.query != self.last_query;
@@ -634,6 +648,9 @@ impl Results {
     }
 
     pub fn keyboard(&mut self, context: &egui::Context, state: &mut AppState) -> bool {
+        if state.category == SearchCategory::Clipboard {
+            return self.clipboard_view.keyboard(context, state);
+        }
         let editing = context.input(|input| {
             input.events.iter().any(|event| {
                 matches!(
@@ -1356,6 +1373,9 @@ impl Results {
         panel: Rect,
         alpha: f32,
     ) -> bool {
+        if state.category == SearchCategory::Clipboard {
+            return self.clipboard_view.draw(ui, state, palette, panel, alpha);
+        }
         let split = panel.left() + panel.width() * 0.52;
 
         let painter = ui.painter().with_clip_rect(panel.intersect(ui.clip_rect()));

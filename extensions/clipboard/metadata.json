@@ -1,0 +1,7 @@
+{
+    "uuid": "lucent-clipboard@local",
+    "name": "Lucent Clipboard",
+    "description": "Local text and image clipboard history for Lucent. Monitors clipboard changes while enabled.",
+    "shell-version": ["51"],
+    "version": 1
+}

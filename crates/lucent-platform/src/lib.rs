@@ -1,5 +1,6 @@
 pub mod actions;
 pub mod apps;
+pub mod clipboard;
 pub mod files;
 pub mod preview;
 
