@@ -105,27 +105,6 @@ pub fn system_dark() -> bool {
         }
     }
 
-    #[cfg(target_os = "windows")]
-    {
-        if let Ok(output) = Command::new("reg")
-            .args([
-                "query",
-                "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
-                "/v",
-                "AppsUseLightTheme",
-            ])
-            .output()
-        {
-            let text = String::from_utf8_lossy(&output.stdout);
-
-            return text
-                .lines()
-                .find(|line| line.contains("AppsUseLightTheme"))
-                .and_then(|line| line.split_whitespace().last())
-                == Some("0x0");
-        }
-    }
-
     false
 }
 

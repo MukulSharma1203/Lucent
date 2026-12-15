@@ -33,12 +33,7 @@ pub fn root() -> Option<PathBuf> {
         Some(directory.join("lucent/clipboard"))
     }
 
-    #[cfg(target_os = "windows")]
-    {
-        Some(PathBuf::from(std::env::var_os("LOCALAPPDATA")?).join("lucent/clipboard"))
-    }
-
-    #[cfg(not(any(target_os = "linux", target_os = "windows")))]
+    #[cfg(not(target_os = "linux"))]
     {
         None
     }
@@ -277,14 +272,7 @@ pub fn restore(id: &str) -> Result<(), String> {
     }
 }
 
-#[cfg(target_os = "windows")]
-pub fn restore(id: &str) -> Result<(), String> {
-    let path = entry_path(id).ok_or("Invalid clipboard entry")?;
-
-    crate::windows_clipboard::restore_path(&path)
-}
-
-#[cfg(not(any(target_os = "linux", target_os = "windows")))]
+#[cfg(not(target_os = "linux"))]
 pub fn restore(_: &str) -> Result<(), String> {
     Err("Unsupported clipboard platform".into())
 }

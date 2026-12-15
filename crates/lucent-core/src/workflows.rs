@@ -61,14 +61,7 @@ pub fn config_path() -> Option<PathBuf> {
         Some(root.join("lucent/workflows.json"))
     }
 
-    #[cfg(target_os = "windows")]
-    {
-        let root = std::env::var_os("APPDATA")?;
-
-        Some(PathBuf::from(root).join("lucent/workflows.json"))
-    }
-
-    #[cfg(not(any(target_os = "linux", target_os = "windows")))]
+    #[cfg(not(target_os = "linux"))]
     {
         None
     }

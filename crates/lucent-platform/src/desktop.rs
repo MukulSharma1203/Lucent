@@ -9,15 +9,10 @@ pub enum Desktop {
     Mate,
     Hyprland,
     Sway,
-    Windows,
     Unknown,
 }
 
 pub fn current() -> Desktop {
-    if cfg!(target_os = "windows") {
-        return Desktop::Windows;
-    }
-
     let desktop = format!(
         "{} {}",
         std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default(),

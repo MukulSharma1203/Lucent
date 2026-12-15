@@ -34,17 +34,6 @@ fn socket_name() -> Result<Name<'static>, String> {
         .map_err(|e| e.to_string())
 }
 
-#[cfg(target_os = "windows")]
-fn socket_name() -> Result<Name<'static>, String> {
-    use interprocess::local_socket::GenericNamespaced;
-
-    let username = std::env::var("USERNAME").unwrap_or_else(|_| "default".into());
-
-    format!("lucent-{username}-control")
-        .to_ns_name::<GenericNamespaced>()
-        .map_err(|e| e.to_string())
-}
-
 fn toggle_window(shared: &SharedState) -> Result<(), String> {
     let mut state = shared.lock().map_err(|e| e.to_string())?;
 

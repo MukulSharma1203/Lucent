@@ -25,7 +25,6 @@ fn now() -> u64 {
 }
 
 fn history_path() -> Option<PathBuf> {
-    #[cfg(target_os = "linux")]
     let root = std::env::var_os("XDG_DATA_HOME")
         .map(PathBuf::from)
         .or_else(|| {
@@ -33,9 +32,6 @@ fn history_path() -> Option<PathBuf> {
                 .map(PathBuf::from)
                 .map(|p| p.join(".local/share"))
         })?;
-
-    #[cfg(target_os = "windows")]
-    let root = PathBuf::from(std::env::var_os("LOCALAPPDATA")?);
 
     Some(root.join("lucent").join("usage.json"))
 }

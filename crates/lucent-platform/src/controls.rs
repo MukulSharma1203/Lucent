@@ -104,12 +104,7 @@ pub fn execute(action: &ControlAction) -> Result<(), String> {
     }
 }
 
-#[cfg(target_os = "windows")]
-pub fn execute(action: &ControlAction) -> Result<(), String> {
-    crate::windows_controls::execute(action)
-}
-
-#[cfg(not(any(target_os = "linux", target_os = "windows")))]
+#[cfg(not(target_os = "linux"))]
 pub fn execute(_: &ControlAction) -> Result<(), String> {
     Err("Unsupported platform".into())
 }

@@ -175,92 +175,6 @@ pub fn discover() -> Vec<Application> {
     applications
 }
 
-#[cfg(target_os = "windows")]
-pub fn discover() -> Vec<Application> {
-    let mut directories = Vec::new();
-
-    for variable in ["APPDATA", "PROGRAMDATA"] {
-        if let Some(root) = std::env::var_os(variable) {
-            directories.push(PathBuf::from(root).join("Microsoft/Windows/Start Menu/Programs"));
-        }
-    }
-
-    let mut applications = Vec::new();
-    let mut seen = HashSet::new();
-
-    for directory in directories {
-        scan_windows_directory(&directory, &mut applications, &mut seen);
-    }
-
-    applications.sort_by(|a, b| {
-        a.item
-            .title
-            .to_lowercase()
-            .cmp(&b.item.title.to_lowercase())
-    });
-
-    applications
-}
-
-#[cfg(target_os = "windows")]
-fn scan_windows_directory(
-    directory: &Path,
-    applications: &mut Vec<Application>,
-    seen: &mut HashSet<PathBuf>,
-) {
-    let Ok(entries) = std::fs::read_dir(directory) else {
-        return;
-    };
-
-    for entry in entries.flatten() {
-        let path = entry.path();
-
-        let Ok(file_type) = entry.file_type() else {
-            continue;
-        };
-
-        if file_type.is_dir() {
-            scan_windows_directory(&path, applications, seen);
-
-            continue;
-        }
-
-        if path
-            .extension()
-            .and_then(|s| s.to_str())
-            .map(|s| s.eq_ignore_ascii_case("lnk"))
-            != Some(true)
-        {
-            continue;
-        }
-
-        if !seen.insert(path.clone()) {
-            continue;
-        }
-
-        let Some(title) = path.file_stem() else {
-            continue;
-        };
-
-        let title = title.to_string_lossy().into_owned();
-
-        let launch_id = path.to_string_lossy().into_owned();
-
-        applications.push(Application {
-            item: SearchItem {
-                id: format!("app:{launch_id}"),
-                title,
-                description: "Windows application".into(),
-                keywords: launch_id.clone(),
-                category: SearchCategory::Applications,
-            },
-            icon_path: Some(path.clone()),
-            executable: launch_id.clone(),
-            launch_id,
-        });
-    }
-}
-
 #[cfg(target_os = "linux")]
 pub fn launch(app: &Application) -> Result<(), String> {
     let program = crate::desktop::first_available(&["gtk-launch", "gtk-launch-3.0"]);
@@ -306,15 +220,6 @@ fn find_desktop_file(id: &str) -> Option<std::path::PathBuf> {
     None
 }
 
-#[cfg(target_os = "windows")]
-pub fn launch(app: &Application) -> Result<(), String> {
-    std::process::Command::new("explorer.exe")
-        .arg(&app.launch_id)
-        .spawn()
-        .map(|_| ())
-        .map_err(|error| error.to_string())
-}
-
 #[cfg(target_os = "linux")]
 pub fn load_icon(path: &Path, size: i32) -> Option<AppIcon> {
     let pixbuf = gdk_pixbuf::Pixbuf::from_file_at_scale(path, size, size, true).ok()?;
@@ -353,28 +258,17 @@ pub fn load_icon(path: &Path, size: i32) -> Option<AppIcon> {
     })
 }
 
-#[cfg(target_os = "windows")]
-pub fn load_icon(path: &std::path::Path, size: i32) -> Option<AppIcon> {
-    let icon = file_icon_provider::get_file_icon(path, size.clamp(16, 256) as u16).ok()?;
-
-    Some(AppIcon {
-        width: icon.width as usize,
-        height: icon.height as usize,
-        rgba: icon.pixels,
-    })
-}
-
-#[cfg(not(any(target_os = "linux", target_os = "windows")))]
+#[cfg(not(target_os = "linux"))]
 pub fn discover() -> Vec<Application> {
     Vec::new()
 }
 
-#[cfg(not(any(target_os = "linux", target_os = "windows")))]
+#[cfg(not(target_os = "linux"))]
 pub fn launch(_: &Application) -> Result<(), String> {
     Err("Unsupported platform".into())
 }
 
-#[cfg(not(any(target_os = "linux", target_os = "windows")))]
+#[cfg(not(target_os = "linux"))]
 pub fn load_icon(_: &Path, _: i32) -> Option<AppIcon> {
     None
 }

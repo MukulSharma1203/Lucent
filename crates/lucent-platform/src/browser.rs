@@ -94,23 +94,6 @@ fn chromium_roots() -> Vec<(String, PathBuf)> {
         }
     }
 
-    #[cfg(target_os = "windows")]
-    {
-        if let Some(root) = std::env::var_os("LOCALAPPDATA") {
-            let root = PathBuf::from(root);
-
-            for (name, directory) in [
-                ("Chrome", "Google/Chrome/User Data"),
-                ("Chromium", "Chromium/User Data"),
-                ("Brave", "BraveSoftware/Brave-Browser/User Data"),
-                ("Edge", "Microsoft/Edge/User Data"),
-                ("Vivaldi", "Vivaldi/User Data"),
-            ] {
-                roots.push((name.into(), root.join(directory)));
-            }
-        }
-    }
-
     if let Some(path) = std::env::var_os("LUCENT_BROWSER_PROFILE") {
         roots.push(("Custom Browser".into(), PathBuf::from(path)));
     }
@@ -129,13 +112,6 @@ fn firefox_roots() -> Vec<PathBuf> {
             roots.push(home.join(".var/app/org.mozilla.firefox/.mozilla/firefox"));
 
             roots.push(home.join(".config/mozilla/firefox"));
-        }
-    }
-
-    #[cfg(target_os = "windows")]
-    {
-        if let Some(root) = std::env::var_os("APPDATA") {
-            roots.push(PathBuf::from(root).join("Mozilla/Firefox/Profiles"));
         }
     }
 

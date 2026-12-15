@@ -140,22 +140,10 @@ pub fn format_size(size: u64) -> String {
 }
 
 pub fn home_directory() -> Option<PathBuf> {
-    #[cfg(target_os = "windows")]
-    {
-        std::env::var_os("USERPROFILE").map(PathBuf::from)
-    }
-
-    #[cfg(not(target_os = "windows"))]
-    {
-        std::env::var_os("HOME").map(PathBuf::from)
-    }
+    { std::env::var_os("HOME").map(PathBuf::from) }
 }
 
 fn cache_directory() -> Option<PathBuf> {
-    #[cfg(target_os = "windows")]
-    let root = PathBuf::from(std::env::var_os("LOCALAPPDATA")?).join("Cache");
-
-    #[cfg(not(target_os = "windows"))]
     let root = std::env::var_os("XDG_CACHE_HOME")
         .map(PathBuf::from)
         .or_else(|| home_directory().map(|p| p.join(".cache")))?;
@@ -338,16 +326,7 @@ pub fn open(path: &Path) -> Result<(), String> {
         return crate::detached::run("gio", [std::ffi::OsStr::new("open"), path.as_os_str()]);
     }
 
-    #[cfg(target_os = "windows")]
-    {
-        return std::process::Command::new("explorer.exe")
-            .arg(path)
-            .spawn()
-            .map(|_| ())
-            .map_err(|error| error.to_string());
-    }
-
-    #[cfg(not(any(target_os = "linux", target_os = "windows")))]
+    #[cfg(not(target_os = "linux"))]
     {
         Err("Unsupported platform".into())
     }

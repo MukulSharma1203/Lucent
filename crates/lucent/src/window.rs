@@ -29,22 +29,6 @@ fn find_font() -> Option<PathBuf> {
         }
     }
 
-    #[cfg(target_os = "windows")]
-    {
-        let directory = std::env::var_os("WINDIR")
-            .map(PathBuf::from)
-            .unwrap_or_else(|| PathBuf::from("C:\\Windows"))
-            .join("Fonts");
-
-        for name in ["Inter-Regular.ttf", "segoeui.ttf"] {
-            let path = directory.join(name);
-
-            if path.is_file() {
-                return Some(path);
-            }
-        }
-    }
-
     None
 }
 

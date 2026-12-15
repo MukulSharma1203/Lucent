@@ -256,11 +256,7 @@ fn open_lucent_settings() -> Result<(), String> {
         .parent()
         .ok_or("Executable directory unavailable")?;
 
-    let name = if cfg!(target_os = "windows") {
-        "lucent-settings.exe"
-    } else {
-        "lucent-settings"
-    };
+    let name = "lucent-settings";
 
     let path = directory.join(name);
 
@@ -291,136 +287,6 @@ fn system_action(action: SystemAction) -> Result<(), String> {
     }
 }
 
-#[cfg(target_os = "windows")]
-mod windows {
-    #[link(name = "shell32")]
-    unsafe extern "system" {
-        fn ShellExecuteW(
-            hwnd: isize,
-            operation: *const u16,
-            file: *const u16,
-            parameters: *const u16,
-            directory: *const u16,
-            show_command: i32,
-        ) -> isize;
-    }
-
-    #[link(name = "user32")]
-    unsafe extern "system" {
-        fn LockWorkStation() -> i32;
-    }
-
-    #[link(name = "PowrProf")]
-    unsafe extern "system" {
-        fn SetSuspendState(hibernate: u8, force: u8, disable_wake: u8) -> u8;
-    }
-
-    fn wide(value: &str) -> Vec<u16> {
-        value.encode_utf16().chain(std::iter::once(0)).collect()
-    }
-
-    pub fn open(address: &str) -> Result<(), String> {
-        let operation = wide("open");
-        let address = wide(address);
-
-        let result = unsafe {
-            ShellExecuteW(
-                0,
-                operation.as_ptr(),
-                address.as_ptr(),
-                std::ptr::null(),
-                std::ptr::null(),
-                1,
-            )
-        };
-
-        if result > 32 {
-            Ok(())
-        } else {
-            Err(format!("Windows launch error: {result}",))
-        }
-    }
-
-    pub fn lock() -> Result<(), String> {
-        if unsafe { LockWorkStation() } != 0 {
-            Ok(())
-        } else {
-            Err("Could not lock the workstation".into())
-        }
-    }
-
-    pub fn sleep() -> Result<(), String> {
-        if unsafe { SetSuspendState(0, 0, 0) } != 0 {
-            Ok(())
-        } else {
-            Err("Windows denied the sleep request".into())
-        }
-    }
-}
-
-#[cfg(target_os = "windows")]
-fn open_terminal(input: Option<&str>) -> Result<(), String> {
-    use std::os::windows::process::CommandExt;
-
-    let mut command = Command::new("cmd.exe");
-
-    command.creation_flags(0x00000010);
-
-    command.arg("/D");
-
-    if let Some(home) = std::env::var_os("USERPROFILE") {
-        command.current_dir(home);
-    }
-
-    if let Some(input) = input {
-        command.arg("/K");
-        command.raw_arg(input);
-    }
-
-    let mut child = command.spawn().map_err(|error| error.to_string())?;
-
-    std::thread::spawn(move || {
-        let _ = child.wait();
-    });
-
-    Ok(())
-}
-
-#[cfg(target_os = "windows")]
-fn open_website(address: &str) -> Result<(), String> {
-    windows::open(address)
-}
-
-#[cfg(target_os = "windows")]
-fn system_action(action: SystemAction) -> Result<(), String> {
-    match action {
-        SystemAction::LucentSettings => open_lucent_settings(),
-        SystemAction::Lock => windows::lock(),
-
-        SystemAction::Sleep => windows::sleep(),
-
-        SystemAction::Restart => run("shutdown.exe", &["/r", "/t", "0"]),
-
-        SystemAction::Shutdown => run("shutdown.exe", &["/s", "/t", "0"]),
-
-        SystemAction::Terminal => open_terminal(None),
-
-        SystemAction::Logout => run("shutdown.exe", &["/l"]),
-
-        SystemAction::Settings => windows::open("ms-settings:"),
-
-        SystemAction::Wifi => windows::open("ms-settings:network-wifi"),
-
-        SystemAction::Bluetooth => windows::open("ms-settings:bluetooth"),
-
-        SystemAction::Display => windows::open("ms-settings:display"),
-
-        SystemAction::Sound => windows::open("ms-settings:sound"),
-
-        SystemAction::Power => windows::open("ms-settings:powersleep"),
-    }
-}
-
 pub fn execute(kind: &QuickKind, confirmed: bool) -> Result<(), String> {
     if matches!(
         kind,
@@ -436,7 +302,7 @@ pub fn execute(kind: &QuickKind, confirmed: bool) -> Result<(), String> {
         return Err("Explicit confirmation required".into());
     }
 
-    #[cfg(any(target_os = "linux", target_os = "windows"))]
+    #[cfg(target_os = "linux")]
     {
         match kind {
             QuickKind::Workflow(workflow) => crate::workflows::execute(workflow, confirmed),
@@ -468,7 +334,7 @@ pub fn execute(kind: &QuickKind, confirmed: bool) -> Result<(), String> {
         }
     }
 
-    #[cfg(not(any(target_os = "linux", target_os = "windows")))]
+    #[cfg(not(target_os = "linux"))]
     {
         let _ = kind;
 

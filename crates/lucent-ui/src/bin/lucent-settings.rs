@@ -1,7 +1,3 @@
-#[cfg(target_os = "windows")]
-#[path = "../windows_backdrop.rs"]
-mod windows_backdrop;
-
 use eframe::egui::{self, Color32, RichText};
 
 use lucent_core::{
@@ -961,21 +957,7 @@ impl Settings {
             }
         }
 
-        #[cfg(target_os = "windows")]
-        {
-            let mut enabled = lucent_platform::windows_clipboard::enabled();
-
-            if ui
-                .checkbox(&mut enabled, "Capture clipboard history")
-                .changed()
-            {
-                let result = lucent_platform::windows_clipboard::set_enabled(enabled);
-
-                self.report(result, "Clipboard monitoring updated");
-            }
-        }
-
-        #[cfg(not(any(target_os = "linux", target_os = "windows")))]
+        #[cfg(not(target_os = "linux"))]
         ui.label("Clipboard monitoring unavailable.");
 
         ui.add_space(10.0);
@@ -1011,9 +993,6 @@ impl Settings {
 
         #[cfg(target_os = "linux")]
         ui.monospace("~/.local/bin/lucent toggle");
-
-        #[cfg(target_os = "windows")]
-        ui.monospace("lucent-hotkey.exe");
 
         if ui.button("Open Keyboard Settings").clicked() {
             #[cfg(target_os = "linux")]
@@ -1207,13 +1186,6 @@ fn main() -> eframe::Result<()> {
     eframe::run_native(
         "Lucent Settings",
         options,
-        Box::new(|cc| {
-            #[cfg(target_os = "windows")]
-            if Preferences::load().blur {
-                windows_backdrop::enable(cc);
-            }
-
-            Ok(Box::new(Settings::new(&cc.egui_ctx)))
-        }),
+        Box::new(|cc| Ok(Box::new(Settings::new(&cc.egui_ctx)))),
     )
 }
